@@ -39,6 +39,12 @@ async function twilioGet(path: string): Promise<any> {
   return res.json();
 }
 
+/** The lead whose timeline logged this CallSid (the dialer's call_attempt). */
+export async function leadForCallSid(callSid: string): Promise<Lead | undefined> {
+  const { leads } = await getLeads(true);
+  return leads.find((l) => l.timeline.some((e) => (e.text || "").includes(callSid)));
+}
+
 const log = (job: RecordingJob, msg: string) => console.log(`[call-recording ${job.recordingSid}] ${msg}`);
 
 export async function processRecording(job: RecordingJob): Promise<{ filedTo: string }> {
@@ -65,6 +71,11 @@ export async function processRecording(job: RecordingJob): Promise<{ filedTo: st
   if (leadIdHint) {
     lead = (await getLead(leadIdHint, true))?.lead;
   }
+  if (!lead && callSid) {
+    // App-dialed calls log a call_attempt naming the PARENT CallSid — the
+    // same SID the recording belongs to.
+    lead = await leadForCallSid(callSid);
+  }
   if (!lead) {
     const call = await twilioGet(`/2010-04-01/Accounts/${config.twilioAccountSid}/Calls/${callSid}.json`).catch(() => null);
     otherParty = (direction === "inbound" ? call?.from : call?.to) || "";
@@ -79,7 +90,9 @@ export async function processRecording(job: RecordingJob): Promise<{ filedTo: st
   }
 
   // Already filed (a retry or a second kick)? Don't post it twice.
-  if (lead && lead.timeline.some((e) => (e.text || "").includes(`Twilio recording ${recordingSid}`))) {
+  // (A "processing failed" entry doesn't count — a backfill should still file it.)
+  const filed = (t: string) => t.includes(`Twilio recording ${recordingSid}`) && !t.startsWith("⚠️ Recording processing failed");
+  if (lead && lead.timeline.some((e) => filed(e.text || ""))) {
     log(job, `already on lead ${lead.id} — skipping`);
     return { filedTo: lead.id };
   }
@@ -112,7 +125,7 @@ export async function processRecording(job: RecordingJob): Promise<{ filedTo: st
   const bodyText =
     (summary ? `${summary}\n` : "") +
     (transcript ? `\nTranscript excerpt: ${transcript.slice(0, 400)}${transcript.length > 400 ? "…" : ""}\n` : "") +
-    `(Twilio recording ${recordingSid}${transcript ? "" : transcriptionConfigured() ? " — transcript failed" : " — add OPENAI_API_KEY for transcripts"})` +
+    `(Twilio recording ${recordingSid}, call ${callSid}${transcript ? "" : transcriptionConfigured() ? " — transcript failed" : " — add OPENAI_API_KEY for transcripts"})` +
     (audioUrl ? `\n🎧 Audio: ${audioUrl}` : "");
 
   if (lead) {
@@ -154,4 +167,58 @@ export async function processRecording(job: RecordingJob): Promise<{ filedTo: st
       `${(summary || "").slice(0, 250)}\n→ File it from the Dashboard's "Unfiled call recordings" card.`
   ).catch(() => {});
   return { filedTo: "unfiled" };
+}
+
+/**
+ * Pipeline threw: put a visible "processing failed" entry on the lead (with
+ * the audio link when it was archived) instead of leaving a bare
+ * call_attempt. Backfill from the Dashboard/script once the cause is fixed.
+ */
+export async function recordFailure(job: RecordingJob, err: unknown): Promise<void> {
+  const msg = (err instanceof Error ? err.message : String(err)).slice(0, 200);
+  console.error(`[call-recording ${job.recordingSid}] FAILED call ${job.callSid}:`, err);
+  try {
+    let lead = job.leadIdHint ? (await getLead(job.leadIdHint, true))?.lead : undefined;
+    if (!lead && job.callSid) lead = await leadForCallSid(job.callSid);
+    if (!lead) return;
+    const found = await getLead(lead.id, true);
+    if (!found) return;
+    const audioUrl = storageConfigured() ? publicUrl("blp-media", `call-audio/twilio-${job.recordingSid}.mp3`) : "";
+    await appendTimeline(found.lead, found.shape, {
+      at: new Date().toISOString(),
+      who: "Phone",
+      kind: "call",
+      text:
+        `⚠️ Recording processing failed for this call — ${msg}. ` +
+        `(Twilio recording ${job.recordingSid}, call ${job.callSid}; re-run with scripts/backfill-call-recordings.ts)` +
+        (audioUrl ? `\n🎧 Audio: ${audioUrl}` : ""),
+    });
+  } catch (e) {
+    console.error(`[call-recording ${job.recordingSid}] could not log the failure on the lead:`, e);
+  }
+}
+
+/**
+ * Backfill: run the normal pipeline for every completed recording on a
+ * CallSid (Twilio /Calls/{sid}/Recordings). Safe to repeat — a recording
+ * already on the lead is skipped.
+ */
+export async function jobsForCall(callSid: string): Promise<RecordingJob[]> {
+  const acct = config.twilioAccountSid;
+  const [call, recs] = await Promise.all([
+    twilioGet(`/2010-04-01/Accounts/${acct}/Calls/${callSid}.json`),
+    twilioGet(`/2010-04-01/Accounts/${acct}/Calls/${callSid}/Recordings.json`),
+  ]);
+  const direction: "outbound" | "inbound" = String(call?.from || "").startsWith("client:") ? "outbound" : "inbound";
+  const lead = await leadForCallSid(callSid);
+  return (recs?.recordings || [])
+    .filter((r: any) => r.status === "completed")
+    .map((r: any) => ({
+      recordingSid: r.sid,
+      recordingUrl: `https://api.twilio.com${String(r.uri).replace(/\.json$/, "")}`,
+      callSid,
+      durationSec: Number(r.duration) || null,
+      leadIdHint: lead?.id || "",
+      direction,
+    }));
 }

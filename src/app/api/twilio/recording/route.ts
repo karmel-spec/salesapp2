@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import { NextRequest, NextResponse, after } from "next/server";
-import { processRecording, type RecordingJob } from "@/lib/call-recording";
+import { processRecording, recordFailure, type RecordingJob } from "@/lib/call-recording";
 import { config } from "@/lib/config";
 
 export const dynamic = "force-dynamic";
@@ -53,7 +53,9 @@ export async function POST(req: NextRequest) {
   const raw = await req.text();
   const params = new URLSearchParams(raw);
   const url = `${config.publicBaseUrl}/api/twilio/recording${req.nextUrl.search}`;
+  const tag = `CallSid=${params.get("CallSid") || "-"} RecordingSid=${params.get("RecordingSid") || "-"} status=${params.get("RecordingStatus") || "-"}`;
   if (!validSignature(url, params, req.headers.get("x-twilio-signature"))) {
+    console.error(`[twilio/recording] ${tag} → 403 bad signature (signed URL must be ${url})`);
     return NextResponse.json({ error: "Invalid Twilio signature" }, { status: 403 });
   }
 
@@ -68,15 +70,17 @@ export async function POST(req: NextRequest) {
   };
 
   if (status !== "completed" || !job.recordingSid || !job.recordingUrl) {
+    console.log(`[twilio/recording] ${tag} → 200 ignored`);
     return NextResponse.json({ ok: true, ignored: status });
   }
+  console.log(`[twilio/recording] ${tag} duration=${job.durationSec ?? "?"}s lead=${job.leadIdHint || "-"} → 200 queued`);
 
   after(async () => {
     if (await kickBackground(job)) return;
     try {
       await processRecording(job);
     } catch (e) {
-      console.error(`[call-recording ${job.recordingSid}] pipeline failed:`, e);
+      await recordFailure(job, e);
     }
   });
 

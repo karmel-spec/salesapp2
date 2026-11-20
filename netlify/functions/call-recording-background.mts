@@ -6,7 +6,7 @@
  *   POST /.netlify/functions/call-recording-background?key=<BLP_APP_ACCESS_KEY>
  *   body: RecordingJob JSON (see src/lib/call-recording.ts)
  */
-import { processRecording, type RecordingJob } from "../../src/lib/call-recording";
+import { processRecording, recordFailure, type RecordingJob } from "../../src/lib/call-recording";
 import { installSheetsMeter } from "./lib/sheets-meter";
 installSheetsMeter("call-recording-background");
 
@@ -25,6 +25,6 @@ export default async (req: Request) => {
   try {
     await processRecording(job);
   } catch (e) {
-    console.error(`[call-recording ${job.recordingSid}] pipeline failed:`, e);
+    await recordFailure(job, e);
   }
 };
