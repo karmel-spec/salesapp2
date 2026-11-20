@@ -209,8 +209,11 @@ export async function jobsForCall(callSid: string): Promise<RecordingJob[]> {
     twilioGet(`/2010-04-01/Accounts/${acct}/Calls/${callSid}.json`),
     twilioGet(`/2010-04-01/Accounts/${acct}/Calls/${callSid}/Recordings.json`),
   ]);
-  const direction: "outbound" | "inbound" = String(call?.from || "").startsWith("client:") ? "outbound" : "inbound";
   const lead = await leadForCallSid(callSid);
+  // A call the Sales App logged a dial for (browser or bridge — a bridge
+  // call's leg is placed TO the rep's phone) is outbound.
+  const direction: "outbound" | "inbound" =
+    lead || String(call?.from || "").startsWith("client:") ? "outbound" : "inbound";
   return (recs?.recordings || [])
     .filter((r: any) => r.status === "completed")
     .map((r: any) => ({
