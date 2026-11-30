@@ -44,7 +44,7 @@ const PIANO_LOG_ID = "1ZunbPKygpQlcXfTyPowDHdUE9spJ3uV1XA4iX1eoKRc";
 const DATA_URL = "https://blpstoremap.netlify.app/.netlify/functions/data";
 const TASKS_URL = "https://blpsalesapp.netlify.app/.netlify/functions/piano-tasks";
 const RELAY_URL = "https://blpsalesapp.netlify.app/.netlify/functions/pianolog-write";
-const ALLOW = ["https://blpstoremap.netlify.app", "http://localhost:8641"];
+const ALLOW = ["https://blpstoremap.netlify.app", "http://localhost:8641", "https://blpshop.netlify.app"];
 
 export const PLATING_TASK = "pedals/cabinetry hardware electroplating and polishing";
 export const HW_TASK = "visible hardware (buffing list)";
@@ -361,6 +361,36 @@ export default async (req: Request) => {
       if (!keyOk(u.searchParams.get("key"))) return json({ error: "unauthorized" }, 401);
       // ?text=1 previews Korban's morning text without sending anything
       if (u.searchParams.get("text") === "1") return json({ ok: true, text: await buffingText() });
+      // ?marks=1&from=YYYY-MM-DD&to=YYYY-MM-DD&who=<first name> — the Hardware
+      // Queue taps one person made in a date range (Mark 11/30: Korban's weekly
+      // report lists them as "Hardware queue" beside his tunings)
+      if (u.searchParams.get("marks") === "1") {
+        const from = String(u.searchParams.get("from") || ""), to = String(u.searchParams.get("to") || "");
+        const who = String(u.searchParams.get("who") || "").trim().split(/\s+/)[0].toLowerCase();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || !who) return json({ error: "from, to, who required" }, 400);
+        const [tasks, pianos] = await Promise.all([taskRows(), mapPianos().catch(() => [])]);
+        const bySerial = new Map<string, any>();
+        (pianos as any[]).forEach(p => { if (p.serial && (p.active || !bySerial.has(norm(p.serial)))) bySerial.set(norm(p.serial), p); });
+        const stampOf = (st: string) => { const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})[^·]*·\s*(.+)$/.exec(String(st || "").trim());
+          return m ? { day: `${m[3]}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`, by: m[4].trim() } : null; };
+        const what = (task: string, step: number, val: string) =>
+          task === SCREW_TASK ? "plate screws" + (val && !/^done$/i.test(val) ? ` (${val.toLowerCase()})` : "")
+          : task === HW_TASK ? (/already/i.test(val) ? "visible hardware (already done)" : "visible hardware buffed")
+          : task === PLATING_TASK ? (step === 1 ? "hardware prepped for plating" : "hardware back from plating") : "";
+        const marks: any[] = [];
+        for (const t of tasks) {
+          if (t.part || ![SCREW_TASK, HW_TASK, PLATING_TASK].includes(t.task)) continue;
+          ([[1, t.step1, t.step1At], [2, t.step2, t.step2At]] as [number, string, string][]).forEach(([step, val, at]) => {
+            const st = stampOf(at);
+            if (!val || !st || st.day < from || st.day > to || st.by.split(/\s+/)[0].toLowerCase() !== who) return;
+            const p = bySerial.get(norm(t.serial));
+            const make = p ? (String(p.make || "").trim() || String(p.summary || "").replace(/^\d{4}\s+/, "").split(/[\s\/]/)[0]) : "";
+            marks.push({ serial: t.serial, label: [make, t.serial].filter(Boolean).join(" "), day: st.day, what: what(t.task, step, val) });
+          });
+        }
+        marks.sort((x, y) => x.day.localeCompare(y.day));
+        return json({ ok: true, marks });
+      }
       return json(await buildLists());
     }
     if (req.method !== "POST") return json({ error: "method not allowed" }, 405);
