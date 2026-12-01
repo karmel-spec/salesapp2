@@ -38,6 +38,15 @@ export interface AppRequest {
   statusAt: string;
 }
 
+/** Most pictures one request keeps (Mark 12/1). */
+export const REQUEST_SHOTS_MAX = 6;
+
+/** A request's picture links — the screenshot column holds one per line since
+ *  12/1 (older requests: one link). */
+export function requestShots(r: Pick<AppRequest, "screenshot"> | null | undefined): string[] {
+  return String(r?.screenshot || "").split(/\s+/).filter((u) => /^https?:\/\//.test(u));
+}
+
 function fromRow(r: string[]): AppRequest {
   return {
     id: r[0] || "",

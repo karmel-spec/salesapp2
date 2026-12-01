@@ -19,10 +19,20 @@ type Filter = "open" | "Live" | "Tested" | "all";
 
 const isOpen = (r: AppRequest) => !CLOSED.has(r.status);
 
+// a request's picture links (one per line since 12/1) — kept here, not imported
+// from lib/app-requests, so the Sheets code stays out of the browser bundle
+const requestShots = (r: AppRequest) => String(r.screenshot || "").split(/\s+/).filter((u) => /^https?:\/\//.test(u));
+
+function shotBrief(x: AppRequest): string {
+  const l = requestShots(x);
+  if (!l.length) return "";
+  return l.length === 1 ? `\nScreenshot: ${l[0]}` : `\nScreenshots:\n${l.map((u, k) => `  ${k + 1}. ${u}`).join("\n")}`;
+}
+
 function brief(x: AppRequest): string {
   return (
     `App request ${x.id} — Sales App (${x.type || "edit"}) from ${x.who}, ${String(x.at).slice(0, 10)}:\n"${x.text}"` +
-    `\nContext: ${x.context || "—"}${x.screenshot ? `\nScreenshot: ${x.screenshot}` : ""}\nStatus: ${x.status}` +
+    `\nContext: ${x.context || "—"}${shotBrief(x)}\nStatus: ${x.status}` +
     `\nApp URL: ${typeof window !== "undefined" ? window.location.origin : ""}` +
     `\nWhen it ships: set ${x.id} to Live from Dashboard → 💡 App Requests (texts the requester).`
   );
@@ -155,12 +165,12 @@ export function AppRequests({ onCount, active }: { onCount?: (n: number) => void
             <div className="req-text">{r.text}</div>
             <div className="req-meta">
               {r.context}
-              {r.screenshot && (
-                <>
+              {requestShots(r).map((u, k, l) => (
+                <span key={u}>
                   {" · "}
-                  <a href={r.screenshot} target="_blank" rel="noopener noreferrer">📎 screenshot ↗</a>
-                </>
-              )}
+                  <a href={u} target="_blank" rel="noopener noreferrer">📎 {l.length > 1 ? `picture ${k + 1}` : "screenshot"} ↗</a>
+                </span>
+              ))}
               {r.statusBy && ` · ${cur} by ${r.statusBy}${r.statusAt ? ` on ${String(r.statusAt).slice(0, 10)}` : ""}`}
             </div>
             <div className="req-btns">

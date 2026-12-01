@@ -108,8 +108,11 @@
     '.shot{font-size:12.5px;cursor:pointer;color:#6b6259;white-space:nowrap}' +
     '.send{margin-left:auto;background:#8a1e1e;color:#fff;border:none;border-radius:8px;padding:9px 15px;font-size:13.5px;font-weight:600;cursor:pointer}' +
     '.send:disabled{opacity:.55;cursor:default}' +
-    '.prev{margin-top:8px;display:flex;gap:8px;align-items:center}.prev[hidden]{display:none}' +
-    '.prev img{height:46px;border-radius:6px;border:1px solid #d8d0c4}' +
+    '.prevs{margin-top:8px;display:flex;flex-wrap:wrap;gap:8px}.prevs:empty{display:none}' +
+    '.prev{position:relative;display:inline-block}' +
+    '.prev img{display:block;height:56px;border-radius:6px;border:1px solid #d8d0c4}' +
+    '.prev .rm{position:absolute;top:-7px;right:-7px;width:20px;height:20px;padding:0;border-radius:50%;line-height:18px;text-align:center;background:#fff;border-color:#c9bfb2;color:#6b6259}.prev .rm:hover{border-color:#a02020;color:#a02020}' +
+    '.shotn{font-size:11.5px;color:#6b6259}' +
     '.msg{font-size:12.5px;margin-top:8px;min-height:16px}.msg.ok{color:#2e7d46}.msg.err{color:#a02020}' +
     '.mine{border-top:1px solid #eee6da;padding:10px 14px;max-height:200px;overflow-y:auto;font-size:12.5px}' +
     '.cap{font-size:11px;color:#6b6259;text-transform:uppercase;letter-spacing:.5px;font-weight:700}' +
@@ -135,9 +138,9 @@
         '<button type="button" class="type" data-t="bug">🐛 Bug</button></div>' +
         '<textarea class="text" maxlength="2000" placeholder="What’s wrong / what would make it better? A sentence or two is plenty."></textarea>' +
         '<div class="row idrow" hidden><input type="text" class="who" maxlength="40" placeholder="Your name"></div>' +
-        '<div class="row"><label class="shot">📷 Attach screenshot<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden></label>' +
-        '<button type="button" class="send">Send it 🚀</button></div>' +
-        '<div class="prev" hidden><img alt="screenshot preview"><button type="button" class="mini rm">✕ remove</button></div>' +
+        '<div class="row"><label class="shot">📷 Attach screenshots<input type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif" hidden></label>' +
+        '<span class="shotn"></span><button type="button" class="send">Send it 🚀</button></div>' +
+        '<div class="prevs"></div>' +
         '<div class="msg"></div>' +
         '<a class="adminlink" href="' + esc(MANAGE_URL) + '">🛡 App Requests — manage on the Dashboard</a>' +
       '</div>' +
@@ -179,7 +182,7 @@
   else mount();
 
   /* ---------- suggest popover ---------- */
-  var type = 'edit', shotFile = null;
+  var type = 'edit', shots = [];   // several pictures per request (Mark 12/1)
   root.querySelectorAll('.type').forEach(function (b) {
     b.onclick = function () {
       root.querySelectorAll('.type').forEach(function (x) { x.classList.remove('on'); });
@@ -195,16 +198,34 @@
   $('.pop .x').onclick = function () { pop.classList.remove('open'); };
   $('.adminlink').onclick = function () { pop.classList.remove('open'); };
 
-  var fin = $('.shot input'), prev = $('.prev');
+  /* several screenshots (Mark 12/1). Each pick ADDS to the list — a phone's
+   * picker often gives one photo at a time — up to SHOTS_MAX; ✕ on a
+   * thumbnail drops that one. */
+  var SHOTS_MAX = 6;
+  var fin = $('.shot input'), prevs = $('.prevs');
+  function paintShots() {
+    $('.shotn').textContent = shots.length
+      ? shots.length + ' picture' + (shots.length > 1 ? 's' : '') + (shots.length >= SHOTS_MAX ? ' (max)' : '') : '';
+    prevs.innerHTML = '';
+    shots.forEach(function (f, k) {
+      var d = document.createElement('div');
+      d.className = 'prev';
+      d.innerHTML = '<img alt="screenshot preview"><button type="button" class="mini rm" title="remove this picture">✕</button>';
+      d.querySelector('.rm').onclick = function () { shots.splice(k, 1); paintShots(); };
+      var rd = new FileReader();
+      rd.onload = function () { d.querySelector('img').src = rd.result; };
+      rd.readAsDataURL(f);
+      prevs.appendChild(d);
+    });
+  }
   fin.onchange = function () {
-    shotFile = fin.files && fin.files[0];
-    if (!shotFile) { prev.hidden = true; return; }
-    var rd = new FileReader();
-    rd.onload = function () { if (shotFile) { prev.querySelector('img').src = rd.result; prev.hidden = false; } };
-    rd.readAsDataURL(shotFile);
+    var picked = Array.prototype.slice.call(fin.files || []);
+    fin.value = '';   // the same file can be picked again after a ✕
+    picked.forEach(function (f) { if (shots.length < SHOTS_MAX) shots.push(f); });
+    if (picked.length && shots.length >= SHOTS_MAX) { msg.className = 'msg'; msg.textContent = 'Up to ' + SHOTS_MAX + ' pictures per request.'; }
+    paintShots();
   };
-  function clearShot() { shotFile = null; fin.value = ''; prev.hidden = true; prev.querySelector('img').removeAttribute('src'); }
-  $('.rm').onclick = clearShot;
+  function clearShot() { shots = []; fin.value = ''; paintShots(); }
 
   function downscale(file, max, q) {
     return new Promise(function (res, rej) {
@@ -238,21 +259,36 @@
       S.name = nm; lsSet(LS_NAME, nm);
     }
     send.disabled = true; send.textContent = 'Sending…';
-    msg.className = 'msg'; msg.textContent = shotFile ? 'Uploading screenshot…' : 'Sending…';
+    msg.className = 'msg'; msg.textContent = shots.length ? 'Uploading ' + (shots.length > 1 ? shots.length + ' pictures' : 'screenshot') + '…' : 'Sending…';
     var phone = window.innerWidth <= 760 || /iphone|android.*mobile|ipad/i.test(navigator.userAgent);
     var body = {type: type, text: text, who: S.name,
       context: (location.pathname + location.search).slice(0, 160) + (phone ? ' · 📱 phone' : ' · 💻 computer') + ' · via 💡 lightbulb'};
     var shotNote = '';
     try {
-      if (shotFile) {
-        var dataUrl = await downscale(shotFile, 1600, 0.85).catch(function () { return null; });
-        if (!dataUrl) shotNote = 'this browser can’t read that image format — take a screenshot (PNG) and attach it to a follow-up';
-        else body.screenshotBase64 = dataUrl.split(',')[1];
+      // each picture uploads on its own (POST {upload}), then the request files
+      // with their links; one that can't be read or won't upload never sinks
+      // the request — it files with the rest and says which are missing
+      var urls = [], misses = [];
+      for (var k = 0; k < shots.length; k++) {
+        var label = shots.length > 1 ? 'picture ' + (k + 1) : 'the picture';
+        if (shots.length > 1) msg.textContent = 'Uploading picture ' + (k + 1) + ' of ' + shots.length + '…';
+        var dataUrl = await downscale(shots[k], 1600, 0.85).catch(function () { return null; });
+        if (!dataUrl) { misses.push(label + ': this browser can’t read that image format (take a screenshot — PNG)'); continue; }
+        var uj = null;
+        for (var ua = 0; ua < 2 && !(uj && uj.url); ua++) {
+          try {
+            uj = await apiJson(API, {method: 'POST', body: JSON.stringify({upload: true, screenshotBase64: dataUrl.split(',')[1]})}, 45000);
+          } catch (eUp) { uj = null; }
+        }
+        if (uj && uj.url) urls.push(uj.url);
+        else misses.push(label + ': the upload didn’t go through');
       }
+      if (urls.length) body.screenshotUrls = urls;
+      if (misses.length) shotNote = misses.join('; ') + ' — attach ' + (misses.length > 1 ? 'those' : 'it') + ' to a follow-up';
       var j = await apiJson(API, {method: 'POST', body: JSON.stringify(body)}, 60000);
-      if (shotFile && !j.screenshot && !shotNote) shotNote = 'the screenshot upload didn’t go through — attach it to a follow-up';
+      if (urls.length && !j.screenshot) { shotNote = 'the pictures didn’t save with the request — attach them to a follow-up'; urls = []; }
       msg.className = 'msg ok';
-      msg.textContent = '✓ Filed as ' + j.id + (shotNote ? ' — WITHOUT the picture: ' + shotNote + '.'
+      msg.textContent = '✓ Filed as ' + j.id + (shotNote ? (urls.length ? ' — ' + urls.length + ' picture' + (urls.length > 1 ? 's' : '') + ' went in, but not all: ' : ' — WITHOUT the picture: ') + shotNote + '.'
         : ' — thank you! You’ll see it move to Live here when it ships.');
       $('.text').value = ''; clearShot(); paintIdRow();
       loadMine(true);

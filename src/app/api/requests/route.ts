@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { addRequest, listRequests, setRequestStatus } from "@/lib/app-requests";
+import { addRequest, listRequests, setRequestStatus, requestShots, REQUEST_SHOTS_MAX } from "@/lib/app-requests";
 import { saveLeadPhoto } from "@/lib/media";
 import { notifyTelegram } from "@/lib/arnold";
 import { parseGoogleSession, SESSION_COOKIE } from "@/lib/auth";
@@ -12,7 +12,12 @@ export const maxDuration = 60;
  * Sales App 💡 requests — the lightbulb's back end AND the Dashboard's
  * 💡 App Requests tab (Brigham 10/30). Session-gated like every other route:
  *   GET                     → { requests } newest first
- *   POST {type, text, who, context?, screenshotBase64?} → { ok, id, request }
+ *   POST {type, text, who, context?, screenshotUrls?[], screenshotBase64?} → { ok, id, request }
+ *   POST {upload: true, screenshotBase64} → { ok, url }   one picture, before the request
+ * Several pictures per request (Mark 12/1): the lightbulb uploads each one on
+ * its own (one big body with six photos could pass Netlify's request limit),
+ * then files the request with their links. The screenshot column keeps them
+ * one per line; requestShots() reads them back.
  *   PATCH {id, status, who} → { ok, request, texted }
  * Flipping a request to Live texts the requester once (same as the Store Map).
  */
@@ -42,15 +47,28 @@ export async function POST(req: NextRequest) {
       who?: string;
       context?: string;
       screenshotBase64?: string;
+      screenshotUrls?: string[];
+      upload?: boolean;
     };
+    if (input.upload) {
+      const buf = Buffer.from(String(input.screenshotBase64 || ""), "base64");
+      if (!buf.length) return NextResponse.json({ error: "picture required" }, { status: 400 });
+      if (buf.length > 3_500_000) return NextResponse.json({ error: "that picture is too large" }, { status: 413 });
+      return NextResponse.json({ ok: true, url: (await saveLeadPhoto("request", "image/jpeg", buf)).url });
+    }
     const sess = sessionName(req);
     const who = (input.who || sess.name || "").trim();
     const text = (input.text || "").trim();
     if (!who) return NextResponse.json({ error: "Add your name so we know who to thank." }, { status: 400 });
     if (!text) return NextResponse.json({ error: "Write a sentence first." }, { status: 400 });
 
-    let screenshot = "";
-    if (input.screenshotBase64) {
+    // only links this route's own upload made (request-<hex>.jpeg under /api/media/)
+    const shots = (Array.isArray(input.screenshotUrls) ? input.screenshotUrls : [])
+      .map(String)
+      .filter((u, k, a) => /\/api\/media\/request-[a-f0-9]{32}\.jpeg$/.test(u) && /^https?:\/\//.test(u) && a.indexOf(u) === k)
+      .slice(0, REQUEST_SHOTS_MAX);
+    let screenshot = shots.join("\n");
+    if (!screenshot && input.screenshotBase64) {
       const buf = Buffer.from(input.screenshotBase64, "base64");
       if (buf.length <= 3_500_000) {
         try {
@@ -64,9 +82,9 @@ export async function POST(req: NextRequest) {
     const s = await addRequest({ who, email: sess.email, type: input.type || "edit", text, context: input.context, screenshot });
     notifyTelegram(
       `💡 <b>${who} filed a Sales App ${s.type}</b>:\n"${text.slice(0, 400)}"` +
-        `${s.context ? `\n📄 ${s.context}` : ""}${screenshot ? `\n📷 ${screenshot}` : ""}\n<i>${s.id} — Dashboard → 💡 App Requests.</i>`
+        `${s.context ? `\n📄 ${s.context}` : ""}${requestShots(s).map((u) => `\n📷 ${u}`).join("")}\n<i>${s.id} — Dashboard → 💡 App Requests.</i>`
     ).catch(() => {});
-    return NextResponse.json({ ok: true, id: s.id, request: s, screenshot: Boolean(screenshot) });
+    return NextResponse.json({ ok: true, id: s.id, request: s, screenshot: Boolean(screenshot), screenshots: requestShots(s).length });
   } catch (err) {
     return jsonError(err);
   }
