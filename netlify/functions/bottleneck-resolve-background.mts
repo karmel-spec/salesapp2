@@ -210,7 +210,9 @@ export default async (req: Request) => {
     + "or another human followup comes out of it (the followups list carries those; the item does not need to stay up "
     + "as a reminder). Use resolved: false with new_body ONLY when part of the original question is genuinely still "
     + "open (e.g. 'bridges done, still waiting on the client's decal decision'), and then new_body says what is still "
-    + "open — never just your restatement of the answer. An item you would only rewrite into the answer itself is resolved.";
+    + "open — never just your restatement of the answer. An item you would only rewrite into the answer itself is resolved. "
+    + "A '🏆 Sale notes — <piano> (CAP|PRSB)' item (Mark 12/1) is resolved by ANY manager answer to it — confirmed, handled, assigned, or not applicable; "
+    + "if the answer names work to schedule or a part to order, put that in followups and still mark the item resolved.";
   const userMsg = "BOTTLENECKS AND BRIGHAM'S ANSWERS:\n"
     + items.map((i: any) => `• ${i.title}\n  Context: ${i.body}\n  ANSWER: ${i.answer}`).join("\n\n")
     + `\n\nPIANO LIST:\n${roster}`;
