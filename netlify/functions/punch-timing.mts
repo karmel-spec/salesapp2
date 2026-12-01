@@ -8,7 +8,15 @@
  *   POST (text/plain JSON — no CORS preflight; the app sends and forgets)
  *        {key, who, clock: day|piano, action, ms, googleMs, tries, outcome,
  *         device, net, source, app, at}
- *   GET  ?key&days=14 → {ok, rows: [{at, who, clock, action, secs, googleSecs, tries, outcome, device, net, source, app}]}
+ *   GET  ?key&days=14 → {ok, rows: [{at, who, clock, action, secs, googleSecs, tries, outcome, device, net, source, app,
+ *                                     locSecs, bridgeSecs, bootSecs, netSecs, waitSecs}]}
+ *
+ * Since 12/1 (Mark — slow punches were ~1.7 s of Google work and ~9.7 s of
+ * everything else) the app also sends where the time went: locMs (the day
+ * punch's location fix), bridgeMs (the bridge call's round trip), bootMs (the
+ * bridge's start-up), netMs (a tiny request to the Store Map site fired as the
+ * punch starts = the phone's connection right then). Columns N-R; R is the
+ * estimated wait in line at Google = round trip - Google - start-up - network.
  *
  * Nothing here touches the bridge, the payroll tabs or Supabase.
  */
@@ -19,9 +27,20 @@ installSheetsMeter("punch-timing");
 const TAB = "Punch Timing";
 const HEADER = ["Logged (server)", "Punch at", "Who", "Clock", "Action", "Seconds total", "Google seconds",
   "Tries", "Outcome", "Device", "Network", "Source", "App version"];
+const HEADER2 = ["Location seconds", "Bridge round trip seconds", "Bridge start-up seconds", "Network ping seconds",
+  "Waiting at Google seconds (est.)"];
+let header2Done = false;
+async function ensureHeader2(tok: string) {
+  if (header2Done) return;
+  const r = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${REPORT_SHEET}/values/${encodeURIComponent(`'${TAB}'!N1:R1`)}?valueInputOption=RAW`,
+    { method: "PUT", headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" }, body: JSON.stringify({ values: [HEADER2] }) });
+  if (r.ok) header2Done = true;
+}
 const ALLOW = ["https://blpstoremap.netlify.app", "http://localhost:8641"];
 
 const s = (v: unknown, n = 80) => String(v ?? "").replace(/[\r\n\t]+/g, " ").trim().slice(0, n);
+const opt = (v: unknown) => (v == null || v === "" ? null : Number(v));
+const sec1 = (v: number | null) => (v == null ? "" : Math.round(v / 100) / 10);
 const num = (v: unknown) => { const x = Number(v); return isFinite(x) && x >= 0 && x < 3600000 ? x : null; };
 
 async function ensureTab(tok: string) {
@@ -49,14 +68,15 @@ export default async (req: Request) => {
       const days = Math.min(120, Number(u.searchParams.get("days")) || 14);
       const cut = Date.now() - days * 86400000;
       const tok = await googleToken();
-      const r = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${REPORT_SHEET}/values/${encodeURIComponent(`'${TAB}'!A2:M20000`)}`,
+      const r = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${REPORT_SHEET}/values/${encodeURIComponent(`'${TAB}'!A2:R20000`)}`,
         { headers: { Authorization: "Bearer " + tok } });
       if (!r.ok) return new Response(JSON.stringify({ ok: true, rows: [], note: "no Punch Timing tab yet" }), { headers });
       const vals = ((await r.json()) as { values?: string[][] }).values || [];
       // "Claude test" rows are the deploy check's own (11/11) — never real punches
       const rows = vals.filter(v => new Date(v[1] || v[0]).getTime() >= cut && !/^claude test/i.test(String(v[2] || ""))).map(v => ({
         at: v[1] || v[0], who: v[2], clock: v[3], action: v[4], secs: Number(v[5]) || 0, googleSecs: v[6] === "" ? null : Number(v[6]),
-        tries: Number(v[7]) || 0, outcome: v[8], device: v[9], net: v[10], source: v[11], app: v[12] }));
+        tries: Number(v[7]) || 0, outcome: v[8], device: v[9], net: v[10], source: v[11], app: v[12],
+        locSecs: opt(v[13]), bridgeSecs: opt(v[14]), bootSecs: opt(v[15]), netSecs: opt(v[16]), waitSecs: opt(v[17]) }));
       return new Response(JSON.stringify({ ok: true, rows }), { headers });
     }
     if (req.method !== "POST") return new Response(JSON.stringify({ error: "POST or GET" }), { status: 405, headers });
@@ -91,7 +111,11 @@ export default async (req: Request) => {
     const row = [new Date().toISOString(), isNaN(at.getTime()) ? new Date().toISOString() : at.toISOString(),
       s(b.who, 60), s(b.clock, 10), s(b.action, 20), Math.round(ms / 100) / 10, g == null ? "" : Math.round(g / 100) / 10,
       Math.min(9, Number(b.tries) || 0), s(b.outcome, 140), s(b.device, 10), s(b.net, 10), s(b.source, 30), s(b.app, 10)];
+    const loc = num(b.locMs), br = num(b.bridgeMs), boot = num(b.bootMs), net = num(b.netMs);
+    const wait = br == null ? null : Math.max(0, br - (g || 0) - (boot || 0) - (net || 0));
+    row.push(sec1(loc), sec1(br), sec1(boot), sec1(net), sec1(wait));
     const tok = await googleToken();
+    await ensureHeader2(tok).catch(() => {});
     let r = await append(tok, row);
     if (!r.ok) {
       const txt = await r.text();
