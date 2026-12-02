@@ -71,12 +71,12 @@ const CARD_FIELDS: Record<string, { header: string; values: string[]; label: str
 // mirrors the bridge's PLATE_HW_STATUSES ('' = not tracked)
 // Plate screws + Visible hardware (Mark 11/18) — same lists and folding as the bridge's
 // PLATE_HW_STATUSES / PLATE_HW_MIGRATE / VISIBLE_HW_STATUSES / VISIBLE_HW_MIGRATE
-const PLATE_HW_STATUSES = ["", "In piano", "In buffing queue", "Buffed"];
+const PLATE_HW_STATUSES = ["", "In piano", "In buffing queue", "Buffed", "Not needed"];   // Not needed: Mark 11/20 (bridge) — missing here until 12/2
 const PLATE_HW_MIGRATE: Record<string, string> = { "Needs buffing": "In buffing queue", "Buffing": "In buffing queue", "Installed": "Buffed", "In hardware queue": "In buffing queue" };
-const VISIBLE_HW_STATUSES = ["", "In piano", "In hardware queue", "Out for plating", "Done"];
+const VISIBLE_HW_STATUSES = ["", "In piano", "In hardware queue", "Out for plating", "Done", "Not needed"];
 const VISIBLE_HW_MIGRATE: Record<string, string> = { "In buffing queue": "In hardware queue", "Buffed": "Done" };
-const PLATE_STATUSES = ["", "In piano", "Plate storage — BEFORE", "At Curtis Harper", "Plate storage — AFTER", "Back in piano"];
-const KEYTOP_STATES = ["Evaluate", "In Key Queue", "In Progress", "Done"];
+const PLATE_STATUSES = ["", "In piano", "Plate storage — BEFORE", "At Curtis Harper", "Plate storage — AFTER", "Back in piano", "Not needed"];
+const KEYTOP_STATES = ["Evaluate", "In Key Queue", "In Progress", "Done", "Not needed"];   // Mark 12/2: T111275 "bad keytop status: Not needed"
 const TRACK_VALUES = ["Rebuild", "Hybrid", "Refurbish", "Refinish", "Technology", "Player Rebuild", "Storage", "Misc"];   // Player Rebuild was Old Player (Mark 10/22)
 // older spellings still accepted, saved under the current name — same as the bridge's trackCanon_
 const trackCanon = (t: string) => /^(old\s*)?player(\s*rebuild)?$/i.test(t) ? "Player Rebuild"
