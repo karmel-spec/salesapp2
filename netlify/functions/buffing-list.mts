@@ -167,6 +167,7 @@ export async function buildLists() {
   // that phase, or the same words in the Piano Log STATUS column
   const forSale = (p: any) => !!p && (/^(for sale|sale pending|sold)$/i.test(String(p.phase || "").trim())
     || /\b(for sale|sale pending|sold)\b/i.test(String(p.status || "")));
+  const forSalePhase = (p: any) => !!p && /^(for sale|sale pending|sold)$/i.test(String(p.phase || "").trim());
   // pianos in 1st or 2nd Tuning or Post Sale QC are off the list too (Walter 10/7);
   // so is a Paused piano, and one whose only track is Player Rebuild — player
   // work only, no side tasks (Mark 10/30, same rule as the Store Map's queues)
@@ -216,7 +217,10 @@ export async function buildLists() {
     }
     if (checked && !doneToday) continue;
     const p = serial ? bySerial.get(norm(serial)) : null;
-    if (forSale(p) || skipPhase(p)) continue;
+    // a plate on Curtis's sheet is shop work: only the PHASE decides for-sale here,
+    // not the STATUS tags (Mark 12/3: spec Steinway 158577 in PRSB - Downbearing,
+    // status "Used, For Sale, For Rent, …", priority 8 unticked, was hidden)
+    if (forSalePhase(p) || skipPhase(p)) continue;
     plates.push({ curtisRow: i + 1, priority: Number(r[1]) || null, pianoText, serial,
       requested: String(r[2] || ""), curtisNote: String(r[6] || ""),
       mapRow: p ? p.row : null, phase: p ? p.phase || "" : "", plateHw: p ? p.plateHwStatus || "" : "",
