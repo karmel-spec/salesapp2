@@ -32,7 +32,7 @@ export default async (req: Request) => {
   const out = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers });
   if (req.method === "OPTIONS") return new Response("", { headers });
   const appKey = process.env.BLP_APP_ACCESS_KEY || "";
-  const store = getStore("keytop-reminders");
+  const store = getStore({ name: "keytop-reminders", consistency: "strong" });   // strong: the set must be readable at once
   try {
     if (req.method === "GET") {
       const u = new URL(req.url);
