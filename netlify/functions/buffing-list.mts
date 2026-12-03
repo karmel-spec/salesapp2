@@ -279,6 +279,11 @@ export async function buildLists() {
     // buffs that piano's hardware as part of the refurb phases — it is not Korban's.
     // (They were listed as "Refurb · buff only" from 11/10 to 11/18, request 111026hales80.)
     if (refurbOnly(p)) continue;
+    // no track on the card → not Korban's (Mark 12/3): new and resale pianos in
+    // Refinishing / QC & Assembly (Hailun 313814, Kemble K80755, Yamaha 312806) had
+    // been kept off only by the "For Sale" status tag until the phase-only change.
+    // A pin (op 'addhw') still puts any piano on the list.
+    if (!tracksOf(p).length) continue;
     // "Not needed" on the card's Visible hardware row (Mark 11/20) keeps it off
     // ... and so does "Done" (Mark 11/20: 28524's lyre and pedals were back on the piano
     // while it still sat on this list — the card is the record once someone marks it)
