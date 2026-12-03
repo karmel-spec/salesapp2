@@ -289,6 +289,21 @@ export default async (req: Request) => {
           miniQcPassed: true, qcManager: String(p.manager || ""), qcNote: genNote,
           user: { name: (p.manager || "Manager") + " (mini-QC pass)", email: "" } }),
       }).catch(() => {});
+      // 1st Tuning books itself on a DHRT pass (Mark 12/3). The relay saves most phase
+      // changes straight to the sheet, so the bridge's setphase never sees this pass —
+      // Conover 4329 passed 12/3 and no tuning was booked. Ask the bridge directly:
+      // 'tune' hands back an existing upcoming tuning instead of booking a second, and
+      // it sends no texts or emails, so a repeat is harmless.
+      if (/^1st tuning$/i.test(String(q.next_phase || "").trim())) {
+        await fetch("https://script.google.com/macros/s/AKfycbxY4BKnr_Tr0iCTc9itCWhNYLvgszmkI1IoYSkbBWpyAqRtWI-yaUkJQjcVdgG58KXt/exec", {
+          method: "POST", redirect: "follow", headers: { "content-type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ pin: "pianoman", action: "tune", serial: q.serial, phase: "1st Tuning", shopwork: true,
+            notes: "Booked automatically when the " + String(q.phase || "phase") + " mini-QC passed"
+              + (p.manager ? " (" + String(p.manager) + ")" : "") + ".",
+            user: { name: (p.manager || "Manager") + " (mini-QC pass)", email: "" } }),
+          signal: AbortSignal.timeout(20000),
+        }).catch(() => {});
+      }
       // CAP passed (Mark 11/18): the plate screws and the visible hardware are off
       // the piano and Korban's — both card statuses go to "in the hardware queue",
       // unless they are already further along. CAP is a rebuild phase; refurbish
