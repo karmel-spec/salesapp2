@@ -5,7 +5,10 @@
  *                                   cached 10 min) + per-piano check state +
  *                                   any open QC request for serial+phase
  * POST {key, op:'check',   serial, phase, step, done, by}
- * POST {key, op:'request', serial, piano, phase, next_phase, by}
+ * POST {key, op:'request', serial, piano, phase, next_phase, by, note?}
+ *        note (Mark 12/3): the tech's notes for the inspector — kept in
+ *        verdicts._tech, shown on the rail, sent in the inspector's text,
+ *        and (DHRT → 1st Tuning) put on the tuning the pass books
  *        → creates a pending QC request (one per serial+phase) and texts
  *          the shop manager a deep link; escalation cron covers silence.
  * POST {key, op:'verdict', id, item, verdict:'pass'|'fail', note, manager}
@@ -206,13 +209,24 @@ export default async (req: Request) => {
     return json({ ok: true, withdrawn: rows.length }, headers);
   }
   if (op === "request") {
+    // the tech's notes for the inspector (Mark 12/3: Garrett's damper note on
+    // Conover 4329 had nowhere to go with the request)
+    const techNote = String(p.note || "").trim().slice(0, 300);
+    const techEntry = techNote ? { _tech: { note: techNote, by: String(p.by || ""), at: now } } : {};
     // one pending request per serial+phase
-    const ex = await (await fetch(`${SB()}/rest/v1/qc_requests?serial=eq.${encodeURIComponent(p.serial)}&phase=eq.${encodeURIComponent(p.phase)}&status=eq.pending&limit=1`, { headers: sb() })).json() as unknown[];
-    if (ex.length) return json({ ok: true, id: (ex[0] as { id: number }).id, existing: true }, headers);
+    const ex = await (await fetch(`${SB()}/rest/v1/qc_requests?serial=eq.${encodeURIComponent(p.serial)}&phase=eq.${encodeURIComponent(p.phase)}&status=eq.pending&limit=1&select=id,verdicts`, { headers: sb() })).json() as Array<{ id: number; verdicts?: Record<string, unknown> }>;
+    if (ex.length) {
+      // asked again with a note: the note joins the open request
+      if (techNote) await fetch(`${SB()}/rest/v1/qc_requests?id=eq.${ex[0].id}`, {
+        method: "PATCH", headers: sb(), body: JSON.stringify({ verdicts: { ...(ex[0].verdicts || {}), ...techEntry }, updated: now }),
+      }).catch(() => {});
+      return json({ ok: true, id: ex[0].id, existing: true }, headers);
+    }
     const ins = await fetch(`${SB()}/rest/v1/qc_requests`, {
       method: "POST", headers: { ...sb(), Prefer: "return=representation" },
       body: JSON.stringify({ serial: String(p.serial), piano: String(p.piano || ""),
-        phase: String(p.phase), next_phase: String(p.next_phase || ""), requested_by: String(p.by || "") }),
+        phase: String(p.phase), next_phase: String(p.next_phase || ""), requested_by: String(p.by || ""),
+        ...(techNote ? { verdicts: techEntry } : {}) }),
     });
     if (!ins.ok) return json({ error: "queue failed " + ins.status }, headers, 502);
     const id = ((await ins.json()) as Array<{ id: number }>)[0].id;
@@ -233,8 +247,9 @@ export default async (req: Request) => {
     } catch { /* defaults */ }
     const who = String(p.by || "a tech").split(" ")[0];
     const what = `${p.phase} on ${label(p.piano, p.serial)}`;
+    const noteTxt = techNote ? ` ${who}'s note: "${techNote.length > 200 ? techNote.slice(0, 200).trimEnd() + "…" : techNote}"` : "";
     await textByName(inspector,
-      `🔍 Mini-QC requested — ${what} by ${who}. Inspect: ${APP_URL}/#qc=${id} (escalates after ${escMin} min)`);
+      `🔍 Mini-QC requested — ${what} by ${who}.${noteTxt} Inspect: ${APP_URL}/#qc=${id} (escalates after ${escMin} min)`);
     if (videoCopy) await textByName(videoCopy,
       `🎥 Mini-QC to video for manager training — ${inspector} was just asked to inspect ${what} (requested by ${who}). ${APP_URL}/#qc=${id}`);
     return json({ ok: true, id }, headers);
@@ -278,6 +293,7 @@ export default async (req: Request) => {
         note: outcome === "passed" ? "mini-QC rail pass" : "rework assigned",
         user: { name: String(p.manager || "Mini-QC"), email: "" } }),
     }).catch(() => {});
+    const tech = ((q.verdicts || {}) as Record<string, any>)._tech as { note?: string; by?: string } | undefined;
     if (outcome === "passed") {
       // advance the phase through the durable relay (loss-proof)
       await fetch("https://blpsalesapp.netlify.app/.netlify/functions/pianolog-write", {
@@ -299,7 +315,9 @@ export default async (req: Request) => {
           method: "POST", redirect: "follow", headers: { "content-type": "text/plain;charset=utf-8" },
           body: JSON.stringify({ pin: "pianoman", action: "tune", serial: q.serial, phase: "1st Tuning", shopwork: true,
             notes: "Booked automatically when the " + String(q.phase || "phase") + " mini-QC passed"
-              + (p.manager ? " (" + String(p.manager) + ")" : "") + ".",
+              + (p.manager ? " (" + String(p.manager) + ")" : "") + "."
+              // the tech's note at the request goes to the tuner (Mark 12/3)
+              + (tech && tech.note ? "\n\nNote from " + (String(tech.by || q.requested_by || "the tech").split(" ")[0]) + " (" + String(q.phase || "") + "): " + String(tech.note) : ""),
             user: { name: (p.manager || "Manager") + " (mini-QC pass)", email: "" } }),
           signal: AbortSignal.timeout(20000),
         }).catch(() => {});
