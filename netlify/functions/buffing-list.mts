@@ -237,28 +237,11 @@ export async function buildLists() {
       mapRow: p ? p.row : null, phase: p ? p.phase || "" : "", plateHw: p ? p.plateHwStatus || "" : "",
       done: marked ? (st!.step2At.split("·")[1] || "").trim() || "done" : "" });
   }
-  // ---- plates the CARD says are in the hardware queue (Mark 11/18) ----
-  // A CAP mini-QC pass sets the card's Plate screws to "In hardware queue" (stored
-  // "In buffing queue"); a plate Curtis hasn't listed yet used to be invisible
-  // here. They are listed BELOW everything from Curtis's sheet ("the priority
-  // will always be pianos that are in CH's queue"), furthest along first, and
-  // work like an off-sheet plate: "Screws done" records the tap and sets the
-  // card to Buffed. Refurb-only / player-only pianos stay off (skipPhase).
-  const inQueue = (v: unknown) => /^(in buffing queue|in hardware queue|needs buffing|buffing)$/i.test(String(v || "").trim());
-  const listed = new Set(plates.map(pl => norm(pl.serial || "")).filter(Boolean));
-  for (const p of active) {
-    if (!p.serial || listed.has(norm(p.serial))) continue;
-    const st = task(p.serial, SCREW_TASK);
-    const markedToday = !!st && /^done$/i.test(st.step2) && !!st.step2At && stampedToday(st.step2At);
-    if (!inQueue(p.plateHwStatus) && !(markedToday && /^buffed$/i.test(String(p.plateHwStatus || "").trim()))) continue;
-    if (forSale(p) || skipPhase(p)) continue;
-    const ph = RETIRED[p.phase] || p.phase || "";
-    plates.push({ curtisRow: null, offSheet: true, fromCard: true, key: "c:" + norm(p.serial), priority: null,
-      pianoText: [String(p.make || "").trim() || String(p.summary || "").split("/")[0].trim(), String(p.serial)].join(" "), serial: String(p.serial),
-      requested: "", curtisNote: "", lastOnCurtis: "", top: null, addedBy: "", phaseIdx: PHASES.indexOf(ph),
-      mapRow: p.row, phase: p.phase || "", plateHw: p.plateHwStatus || "",
-      done: markedToday ? (st!.step2At.split("·")[1] || "").trim() || "done" : "" });
-  }
+  // Plates the CARD said were in the hardware queue (a CAP mini-QC pass sets Plate
+  // screws "In hardware queue") were listed here below Curtis's from 11/18 to 12/3.
+  // Mark 12/3: "don't add any that aren't on Curtis Harper's sheet" — the plate
+  // screws list is Curtis's sheet (plus plates it already showed that left the
+  // sheet unmarked, and plates added by hand). The card status itself is unchanged.
   // off Curtis's sheet first — he has usually finished the plate, so its screws are needed next
   // plates added by hand first, in the order given; then off Curtis's sheet; then Curtis's order;
   // then the card-only ones, furthest along first.
