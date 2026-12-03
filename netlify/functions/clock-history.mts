@@ -8,7 +8,8 @@ import * as crypto from "node:crypto";
 import { installSheetsMeter } from "./lib/sheets-meter";
 installSheetsMeter("clock-history");
 const SHEET_ID = "11RoeVRETag5rZYX6_tEH-rf6x8JL0JeZU0P5AT0WI-I";
-const ALLOW = ["https://blpstoremap.netlify.app", "http://localhost:8641"];
+// + the Shop App (12/3): its weekly-report check reads which phase a tech clocked on a piano that week
+const ALLOW = ["https://blpstoremap.netlify.app", "http://localhost:8641", "https://blpshop.netlify.app", "http://localhost:4180", "http://localhost:8650"];
 let tok: { t: string; e: number } | null = null;
 async function gt(): Promise<string> {
   const email = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || "";
