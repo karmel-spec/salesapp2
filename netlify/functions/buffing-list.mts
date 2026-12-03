@@ -163,10 +163,9 @@ export async function buildLists() {
   const active = pianos.filter(p => p.active && !p.archived);
   const bySerial = new Map<string, any>();
   active.forEach(p => { if (p.serial) bySerial.set(norm(p.serial), p); });
-  // for-sale, sale-pending and sold pianos are off Korban's list (Walter 10/7):
-  // that phase, or the same words in the Piano Log STATUS column
-  const forSale = (p: any) => !!p && (/^(for sale|sale pending|sold)$/i.test(String(p.phase || "").trim())
-    || /\b(for sale|sale pending|sold)\b/i.test(String(p.status || "")));
+  // for-sale, sale-pending and sold pianos are off Korban's list (Walter 10/7) — by
+  // PHASE only since Mark 12/3: the STATUS column's website tags ("Used, For Sale,
+  // For Rent, …") are on spec pianos still being rebuilt (Steinway 158577 in PRSB)
   const forSalePhase = (p: any) => !!p && /^(for sale|sale pending|sold)$/i.test(String(p.phase || "").trim());
   // pianos in 1st or 2nd Tuning or Post Sale QC are off the list too (Walter 10/7);
   // so is a Paused piano, and one whose only track is Player Rebuild — player
@@ -235,7 +234,7 @@ export async function buildLists() {
     if (marked && !stampedToday(st!.step2At)) { delete mem[mk]; memChanged = true; continue; }   // marked off before today
     const p = m.serial ? bySerial.get(norm(m.serial)) : null;
     if (m.serial && !p && !marked) { delete mem[mk]; memChanged = true; continue; }   // piano delivered / off the map
-    if (forSale(p) || skipPhase(p)) continue;
+    if (forSalePhase(p) || skipPhase(p)) continue;
     plates.push({ curtisRow: null, offSheet: true, key: mk, priority: m.priority, pianoText: m.pianoText, serial: m.serial,
       requested: m.requested, curtisNote: m.curtisNote, lastOnCurtis: m.lastOnCurtis, top: m.top || null, addedBy: m.addedBy || "",
       mapRow: p ? p.row : null, phase: p ? p.phase || "" : "", plateHw: p ? p.plateHwStatus || "" : "",
@@ -286,7 +285,7 @@ export async function buildLists() {
     if (/^(not needed|done)$/i.test(String(p.visibleHwStatus || "").trim())) continue;
     const refurb = false;
     const inRange = idx >= FIRST && idx <= LAST;
-    if (!inRange || !p.serial || forSale(p) || skipPhase(p)) continue;
+    if (!inRange || !p.serial || forSalePhase(p) || skipPhase(p)) continue;
     const plating = task(p.serial, PLATING_TASK);
     const own = task(p.serial, HW_TASK);
     const sent = plating && (plating.step1At || plating.step2At);
