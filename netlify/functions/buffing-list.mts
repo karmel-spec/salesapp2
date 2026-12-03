@@ -20,6 +20,8 @@
  *                  status to Buffed (or back to prevHw), records the tap
  *     op 'prepped' → the card's electroplating task step 1 "Submitted"
  *     op 'buffed' | 'done' → buffing-list task "Buffed" / "Already done"
+ *     op 'addhw'   {serial, note, top?, remove?} → pins a piano's visible
+ *                  hardware to the top with a note (Mark 12/3)
  *   Every tap can be undone with on:false. Taps from today come back in GET
  *   with done set, so the page can offer undo for the rest of the day.
  *
@@ -138,13 +140,23 @@ const stampDay = (st: string) => { const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.ex
 const isoToday = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Denver" });
 const plateKey = (serial: string, pianoText: string) => serial ? "s:" + norm(serial) : "t:" + norm(pianoText).replace(/\s+/g, " ");
 const memStore = () => { try { return getStore({ name: "buffing-list", consistency: "strong" }); } catch { return getStore("buffing-list"); } };
+// visible hardware pinned by hand (op 'addhw', Mark 12/3: Steinway 189150 was
+// past QC & Assembly with its hardware marked Done when Korban still had its
+// casters to buff). A pin skips the usual rules (phase range, card Done, sent
+// for plating) and stays at the top, in \`top\` order, with its note, until a
+// Buffed / Already done tap made on or after the day it was pinned.
+type HwPin = { serial: string; top: number; note: string; addedAt: string; addedBy: string };
+async function readPins(): Promise<Record<string, HwPin> | null> {
+  try { return ((await memStore().get("hwpins", { type: "json" })) as Record<string, HwPin>) || {}; }
+  catch (e) { console.warn("buffing-list: hardware pins unreadable:", String((e as Error).message || e).slice(0, 100)); return null; }
+}
 async function readMemory(): Promise<Record<string, Remembered> | null> {
   try { return ((await memStore().get("plates", { type: "json" })) as Record<string, Remembered>) || {}; }
   catch (e) { console.warn("buffing-list: plate memory unreadable:", String((e as Error).message || e).slice(0, 100)); return null; }
 }
 
 export async function buildLists() {
-  const [curtis, tasks, pianos, memory] = await Promise.all([curtisRows(), taskRows(), mapPianos(), readMemory()]);
+  const [curtis, tasks, pianos, memory, pinMem] = await Promise.all([curtisRows(), taskRows(), mapPianos(), readMemory(), readPins()]);
   const mem: Record<string, Remembered> = memory ? { ...memory } : {};
   const onCurtis = new Set<string>();
   let memChanged = false;
@@ -307,7 +319,34 @@ export async function buildLists() {
       kind: refurb || /no\s*(electro)?plating|buff(ing)? only|^buff/i.test(finish) ? "buff" : finish ? "ship" : "unset", done });
   }
   hardware.sort((x, y) => y.phaseIdx - x.phaseIdx || x.label.localeCompare(y.label));
-  return { ok: true, today: denverDay(), plates, hardware };
+
+  // ---- hand-pinned visible hardware (op 'addhw', Mark 12/3) — always first ----
+  const pins: Record<string, HwPin> = pinMem ? { ...pinMem } : {};
+  let pinsChanged = false;
+  const pinned: any[] = [];
+  for (const [pk, pin] of Object.entries(pins)) {
+    const p = bySerial.get(norm(pin.serial));
+    if (!p) { delete pins[pk]; pinsChanged = true; continue; }   // left the map
+    const own = task(p.serial, HW_TASK);
+    const markDay = own && own.step2At ? stampDay(own.step2At) : null;
+    let done = "";
+    if (markDay && markDay >= pin.addedAt) {
+      if (!stampedToday(own!.step2At)) { delete pins[pk]; pinsChanged = true; continue; }   // marked before today
+      done = own!.step2 || "Done";
+    }
+    for (let i = hardware.length - 1; i >= 0; i--) if (norm(hardware[i].serial) === norm(p.serial)) hardware.splice(i, 1);
+    const ph = RETIRED[p.phase] || p.phase || "";
+    pinned.push({ serial: p.serial, mapRow: p.row, phase: ph, phaseIdx: PHASES.indexOf(ph), refurb: false,
+      label: [String(p.make || "").trim() || String(p.summary || "").split("/")[0].trim(), "#" + p.serial].filter(Boolean).join(" "),
+      summary: String(p.summary || "").slice(0, 80), finish: pin.note || "buff only", kind: "buff", done,
+      pinned: true, top: pin.top, note: pin.note || "", addedBy: pin.addedBy || "" });
+  }
+  pinned.sort((x, y) => x.top - y.top);
+  if (pinsChanged && pinMem) {
+    try { await memStore().setJSON("hwpins", pins); }
+    catch (e) { console.warn("buffing-list: hardware pins not saved:", String((e as Error).message || e).slice(0, 100)); }
+  }
+  return { ok: true, today: denverDay(), plates, hardware: [...pinned, ...hardware] };
 }
 
 const LINK = "https://blpstoremap.netlify.app/#report=buffing";
@@ -419,6 +458,25 @@ export default async (req: Request) => {
         firstSeen: today, lastOnCurtis: "" }), top, addedAt: isoToday(), addedBy: by };
       await store.setJSON("plates", mem);
       return json({ ok: true, added: label, top });
+    }
+    // pin a piano's visible hardware to the top (Mark 12/3: Steinway 189150, casters
+    // only). {serial, note, top?} — top 1 = first; remove:true takes the pin off
+    if (op === "addhw") {
+      if (!serial) return json({ error: "serial required" }, 400);
+      const store = memStore();
+      const pins = ((await store.get("hwpins", { type: "json" })) as Record<string, HwPin>) || {};
+      const pk = "s:" + norm(serial);
+      if (b.remove) { delete pins[pk]; await store.setJSON("hwpins", pins); return json({ ok: true, removed: serial }); }
+      const pianos = await mapPianos();
+      const p = pianos.find((x: any) => x.active && !x.archived && norm(x.serial) === norm(serial));
+      if (!p) return json({ error: "no active piano card with serial " + serial }, 404);
+      const others = Object.entries(pins).filter(([k]) => k !== pk).map(([, v]) => v.top || 0);
+      const top = Number(b.top) > 0 ? Number(b.top) : Math.max(0, ...others) + 1;
+      // a new top 1 pushes the other pins down one
+      if (Number(b.top) > 0) for (const [k, v] of Object.entries(pins)) if (k !== pk && v.top >= top) v.top += 1;
+      pins[pk] = { serial: String(p.serial), top, note: String(b.note || "").trim().slice(0, 120), addedAt: isoToday(), addedBy: by };
+      await store.setJSON("hwpins", pins);
+      return json({ ok: true, pinned: [String(p.make || "").trim(), String(p.serial)].join(" "), top, note: pins[pk].note });
     }
     // a plate that is no longer on Curtis's sheet: record Korban's tap and set the
     // card, with no sheet row to tick (Mark 11/13)
