@@ -18,7 +18,8 @@
  */
 import { REPORT_SHEET, SITE, KEY, sheetGet, notify } from "../_blp-sched-lib.mts";
 
-const LINK = "https://blpshop.netlify.app/#report";
+// the report form lives in the Store Map since 12/4 (Mark) — #weeklyreport opens it
+const LINK = "https://blpstoremap.netlify.app/#weeklyreport";
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const addDays = (d: Date, n: number) => new Date(d.getTime() + n * 86400000);

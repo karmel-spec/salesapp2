@@ -13,7 +13,8 @@ installSheetsMeter("report-early-reminder-cron");
 const EARLY: { name: string; hour: number; minute: number }[] = [
   { name: "Korban", hour: 16, minute: 30 },
 ];
-const LINK = "https://blpshop.netlify.app/#report";
+// the report form lives in the Store Map since 12/4 (Mark) — #weeklyreport opens it
+const LINK = "https://blpstoremap.netlify.app/#weeklyreport";
 
 function weekKey(s: string): string | null {
   const m = /^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/.exec(String(s || "").trim());

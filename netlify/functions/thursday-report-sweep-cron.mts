@@ -9,7 +9,7 @@ import { REPORT_SHEET, SITE, KEY, sheetGet, sheetAppend, notify, denver } from "
 import { installSheetsMeter } from "./lib/sheets-meter";
 installSheetsMeter("thursday-report-sweep-cron");
 
-const REMINDER = "⏰ BLP reminder: your weekly report was due today (Thursday) at 6 PM and has not been received. Brigham and Mark build next week's schedule from these reports FRIDAY MORNING — please open the shop app → My Weekly Report and submit it tonight. Thanks!";
+const REMINDER = "⏰ BLP reminder: your weekly report was due today (Thursday) at 6 PM and has not been received. Brigham and Mark build next week's schedule from these reports FRIDAY MORNING — please submit it tonight: https://blpstoremap.netlify.app/#weeklyreport  Thanks!";
 
 export default async () => {
   const now = denver();
