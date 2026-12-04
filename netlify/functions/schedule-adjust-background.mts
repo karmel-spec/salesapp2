@@ -582,6 +582,41 @@ export default async (req: Request) => {
         }
       });
     }
+    // …and a booked customer appointment on the tech's own calendar that the plan lacks is ADDED (Mark 12/4:
+    // Alex's Thu 2:00-4:00 Draper tuning was already missing, so nothing above could restore it). Booked
+    // appointments look like "Draper ($15 travel): SC/CRM/QB: Ann Werner" — place, office codes, client.
+    // Only ones starting inside the shop day (before 4:00 PM) on a day the tech works.
+    {
+      let who = "";
+      const DOW: Record<string, number> = { Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5 };
+      const to24 = (h: string, m: string, ap: string) => `${(+h % 12) + (/p/i.test(ap) ? 12 : 0)}:${m}`;
+      for (const raw of fieldCtx.split("\n")) {
+        const line = raw.replace(/[  ]/g, " ");
+        const h = /^([A-Za-z][A-Za-z .'-]*):\s*(\(calendar could not be read.*)?$/.exec(line);
+        if (h) { who = h[2] ? "" : h[1].trim().toLowerCase(); continue; }
+        const m = /^\s+(Mon|Tue|Wed|Thu|Fri|Sat), [\d/]+, (\d{1,2}):(\d{2}) (AM|PM)–(\d{1,2}):(\d{2}) (AM|PM): (.+)$/.exec(line);
+        if (!who || !m) continue;
+        const appt = /^([^:]+?)\s*:\s*[A-Z]{2,4}(?:\/[A-Z]{2,4})+\s*:\s*(.+)$/.exec(m[8].trim());
+        if (!appt || /cancel/i.test(m[8])) continue;
+        const t = merged.techs.find((x: any) => first(x.name) === who);
+        if (!t || !Array.isArray(t.days) || /^\s*out\b/i.test(String(t.who || ""))) continue;
+        const di = DOW[m[1]];
+        if (di >= t.days.length || (di === 5 && t.days.length < 6)) continue;
+        if (di === 2 && /^alex\b/i.test(String(t.name || ""))) continue;
+        const offDays = timeOff.days[first(t.name)];
+        if (offDays && [...offDays].includes(di)) continue;
+        const start = to24(m[2], m[3], m[4]), end = to24(m[5], m[6], m[7]);
+        const startH = +start.split(":")[0];   // 24-hour already ("mins" below reads 1:00-6:00 as afternoon)
+        if (startH >= 16 || startH < 7) continue;
+        const place = appt[1].replace(/\s*\([^)]*\)/g, "").trim(), client = appt[2].trim();
+        const block = [start, end, "tune", `Field tuning - ${place} (${client})`, ""];
+        const words = fieldWords(block);
+        const day = Array.isArray(t.days[di]) ? t.days[di] : (t.days[di] = []);
+        if (day.some((x: any[]) => isFieldB(x) && (fieldWords(x).some(w => words.includes(w)) || x[0] === start))) continue;
+        day.push(block);
+        changes.push(`${t.name}: ${m[1]} ${start}-${end} "${block[3]}" added — it is booked on their calendar.`);
+      }
+    }
     // shop work never sits on top of a field appointment (Mark 11/13: Alex's Thursday DHRT came back
     // 8:00-4:00 over his 2:00-4:00 Orem tuning, and Approve would have put it on his calendar)
     // shop clock, like the bridge's shopClock_: a bare 1:00-6:00 is afternoon
