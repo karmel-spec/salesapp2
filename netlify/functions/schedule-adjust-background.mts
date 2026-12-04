@@ -304,7 +304,8 @@ export default async (req: Request) => {
     + "is needed and a showroom tuning already there is bumped per BUMPED TUNINGS (say where in changes); only when that 8:00 "
     + "holds another delivery tuning or a Brigham priority does the delivery take the 9:30 (Fri 10:15), held slots included. "
     + "ALEX WORKS SATURDAYS (Mark 11/13 — standing rule, replaces 'duplicate Friday to Saturday' in prose): his days are "
-    + "Monday, Tuesday, Thursday, Friday and Saturday. His lane has a 6th day — days[5] = Saturday — which Approve writes to "
+    + "Monday, Tuesday, Thursday, Friday and Saturday — NEVER Wednesday: his Wednesday (days[2]) is always empty, and work "
+    + "that runs past Tuesday continues Thursday. His lane has a 6th day — days[5] = Saturday — which Approve writes to "
     + "his calendar: Friday's shop work copied over (same piano and phase, 8:00-4:00), minus Friday-only blocks (Friday Shop "
     + "Organization), around any field appointment on his own Saturday calendar. Say 'Mon/Tue/Thu/Fri/Sat' in his hours. No "
     + "other technician gets a 6th day unless their hours say they work Saturdays. "
@@ -498,6 +499,11 @@ export default async (req: Request) => {
         const before = t.days[5].length;
         t.days[5] = t.days[5].filter((b: any) => !/shop organization/i.test(String((b && b[3]) || "")));
         if (t.days[5].length < before) changes.push(`${t.name}: Saturday — left out Friday Shop Organization (a Friday-only block).`);
+      }
+      // Alex never works Wednesdays (Mark 11/13, 12/4 — the plan gave him one anyway)
+      if (/^alex\b/i.test(String(t.name || "")) && Array.isArray(t.days[2]) && t.days[2].length) {
+        changes.push(`${t.name}: Wednesday cleared (${t.days[2].length} block${t.days[2].length === 1 ? "" : "s"}) — Alex never works Wednesdays.`);
+        t.days[2] = [];
       }
     }
     // a field block must match an appointment on that tech's own calendar THAT DAY (Mark 11/13: Alex's
