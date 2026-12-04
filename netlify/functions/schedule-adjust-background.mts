@@ -331,6 +331,11 @@ export default async (req: Request) => {
     + "that the plan lacks is ADDED as 'Field tuning - <place> (<client>)' with the shop work trimmed around it. All-day events "
     + "are notes (availability, cancellations), never appointments. Say each change in changes. If a tech's calendar could not "
     + "be read, leave their field blocks alone. "
+    + "FIELD APPOINTMENTS ARE NEVER MOVED OR DELETED BY A NOTE (Mark 12/4 — standing rule, also enforced in code): a field "
+    + "tuning or other customer appointment is booked with a customer; only the tech's own calendar can move or cancel it. A "
+    + "note that gives a tech a whole span ('Thursday 8:00 through Saturday is X', 'Monday 9-4', 'full day') means the shop "
+    + "work fills that span AROUND the field appointments already in it — keep every field block at its booked time and trim "
+    + "the shop work around it. Never drop a field block to make room for shop work. "
     + "DELIVERIES ARE SELF-SERVE (Mark 11/13 — standing rule; never ask whether a delivery needs a tuning): for EVERY event "
     + "marked [DELIVERY] on the MOVING CALENDAR list below (or a delivery named in a note) whose piano is identified by serial, "
     + "add what is missing without being asked — a tuning for that serial already on the BOOKED 03-In Store Tuning list or in "
@@ -538,6 +543,44 @@ export default async (req: Request) => {
         changes.push(`${t.name}: ${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][di]} ${b[0]}-${b[1]} "${b[3]}" isn't on their calendar that day — ${main ? "gave the time to " + main[0][3] : "removed"}.`);
         return main ? [[b[0], b[1], main[0][2], main[0][3], ""]] : [];
       }));
+    }
+    // a field (customer) appointment is never moved or deleted by a note (Mark 12/4: "Thursday 8:00
+    // through Saturday is Steinway 289994" came back with Alex's Thursday 2:00-4:00 Draper tuning gone).
+    // Any field block the plan had before this run that the model dropped or moved is put back at its
+    // old time — unless that tech's calendar no longer has it that day (the rule above decides those),
+    // the tech is out, or the day is approved time off / a day they never work. Shop work is trimmed
+    // around it just below.
+    const fieldWords = (b: any[]) => String(b[3]).replace(/^\s*field[^-:]*[-:]\s*/i, "")
+      .toLowerCase().split(/[^a-z]+/).filter(w => w.length >= 4);
+    for (const t of merged.techs) {
+      if (!Array.isArray(t.days) || /^\s*out\b/i.test(String(t.who || ""))) continue;
+      const oldT = (Array.isArray(plan.techs) ? plan.techs : []).find((x: any) => key(x.name) === key(t.name));
+      if (!oldT || !Array.isArray(oldT.days)) continue;
+      const cal = fieldDays[first(t.name)];
+      const offDays = timeOff.days[first(t.name)];
+      oldT.days.forEach((d: any[], di: number) => {
+        if (!Array.isArray(d) || di >= t.days.length) return;
+        if (offDays && [...offDays].includes(di)) return;
+        if (di === 2 && /^alex\b/i.test(String(t.name || ""))) return;
+        for (const b of d) {
+          if (!isFieldB(b)) continue;
+          const day = Array.isArray(t.days[di]) ? t.days[di] : (t.days[di] = []);
+          if (day.some((x: any[]) => isFieldB(x) && x[0] === b[0] && x[1] === b[1])) continue;   // still there
+          const words = fieldWords(b);
+          // still booked = a line of their calendar that day names the place / client AND starts at the
+          // block's time ("thu, 12/10, 2:00 pm–4:00 pm: …"); a calendar that couldn't be read keeps it
+          const m = /^(\d{1,2}):(\d{2})/.exec(String(b[0] || ""));
+          const h24 = m ? (+m[1] >= 1 && +m[1] <= 6 ? +m[1] + 12 : +m[1]) : -1;
+          const at = m ? `${h24 % 12 || 12}:${m[2]} ${h24 >= 12 ? "pm" : "am"}` : "";
+          const lines = (cal && cal[di] || "").replace(/[  ]/g, " ").split(/\s(?=(?:mon|tue|wed|thu|fri|sat), )/);
+          if (cal && !lines.some(l => words.some(w => l.includes(w)) && (!at || l.includes(", " + at)))) continue;
+          // a moved copy of it (same place / client, other time) gives way to the booked time
+          const moved = day.findIndex((x: any[]) => isFieldB(x) && words.length && fieldWords(x).some(w => words.includes(w)));
+          if (moved >= 0) day.splice(moved, 1);
+          day.push([...b]);
+          changes.push(`${t.name}: ${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][di]} ${b[0]}-${b[1]} "${b[3]}" put back — field appointments are never moved or deleted by a note.`);
+        }
+      });
     }
     // shop work never sits on top of a field appointment (Mark 11/13: Alex's Thursday DHRT came back
     // 8:00-4:00 over his 2:00-4:00 Orem tuning, and Approve would have put it on his calendar)
