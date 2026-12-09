@@ -251,6 +251,18 @@ export default async (req: Request) => {
       executed.push(`⏸ ${a.action} ${a.serial}${a.phase ? " → " + a.phase : ""}: left for a person (no advances from answers)`);
       continue;
     }
+    // the roster lists spots as "map 73", and on 12/4 the model copied that
+    // whole text as the new spot: Knabe 42340 was moved "73 → map 73", a spot
+    // the map doesn't know, so it showed up in the attic (Mark 12/9). Strip the
+    // label; a move to the spot it is already in is no move at all.
+    if (a.action === "move") {
+      a.newLocation = String(a.newLocation || "").replace(/^\s*(?:map|spot)\s*#?\s*/i, "").trim();
+      if (!a.newLocation) { executed.push(`✗ move ${a.serial}: no spot given`); continue; }
+      if (a.newLocation.toLowerCase() === String(p.location || "").trim().toLowerCase()) {
+        executed.push(`· move ${a.serial}: already at ${a.newLocation}`);
+        continue;
+      }
+    }
     const { action, serial, why, ...rest } = a;
     // "note" (the AI's most common ask — Mark 9/11 saw "note: not allowed")
     // → APPENDS a dated line to the card's 📝 Piano Notes. Never the Scope of
