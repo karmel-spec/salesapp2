@@ -50,6 +50,10 @@ const ALLOW = ["https://blpstoremap.netlify.app", "http://localhost:8641", "http
 
 export const PLATING_TASK = "pedals/cabinetry hardware electroplating and polishing";
 export const HW_TASK = "visible hardware (buffing list)";
+// 🚀 rush fee (Mark 12/15): the card's RUSH FEE cell ("yyyy-MM-dd by <name>"). A rush piano
+// goes right after the ⭐ hand pins, oldest rush first, until it is delivered.
+const rushAt = (p: any): string => (p && String(p.rush || "").trim() && p.active !== false
+  && !/^delivered$/i.test(String(p.phase || "").trim())) ? String(p.rush).trim().slice(0, 10) : "";
 export const SCREW_TASK = "plate screws (buffing list)";
 const PHASES = ["New Arrival - Admin", "Assessment", "CAP", "PRSB - Downbearing",
   "PRSB - Notching and Pins", "Lacquer Soundboard", "Restringing", "Chip Tuning", "DHRT",
@@ -250,7 +254,10 @@ export async function buildLists() {
   // then the card-only ones, furthest along first.
   // A plate still on Curtis's sheet keeps a hand-given top spot too.
   for (const pl of plates) if (!pl.top && pl.serial) { const m = mem[plateKey(pl.serial, pl.pianoText)]; if (m && m.top) pl.top = m.top; }
-  plates.sort((x, y) => (x.top || 999) - (y.top || 999) || (x.fromCard ? 1 : 0) - (y.fromCard ? 1 : 0)
+  for (const pl of plates) pl.rush = pl.serial ? rushAt(bySerial.get(norm(pl.serial))) : "";
+  plates.sort((x, y) => (x.top || 999) - (y.top || 999)
+    || (x.rush ? 0 : 1) - (y.rush ? 0 : 1) || String(x.rush || "").localeCompare(String(y.rush || ""))
+    || (x.fromCard ? 1 : 0) - (y.fromCard ? 1 : 0)
     || (y.offSheet ? 1 : 0) - (x.offSheet ? 1 : 0)
     || (x.fromCard ? (y.phaseIdx ?? -1) - (x.phaseIdx ?? -1) : (x.priority ?? 999) - (y.priority ?? 999)));
   if (memChanged && memory) {
@@ -307,9 +314,11 @@ export async function buildLists() {
       summary: String(p.summary || "").slice(0, 80), finish,
       // finish now comes from AL REQUESTED TRIM COLOR (free text allowed): "no plating" / "buff only" wordings mean buff
       // a refurb piano is always buff — whatever the trim-color cell says
-      kind: refurb || /no\s*(electro)?plating|buff(ing)? only|^buff/i.test(finish) ? "buff" : finish ? "ship" : "unset", done });
+      kind: refurb || /no\s*(electro)?plating|buff(ing)? only|^buff/i.test(finish) ? "buff" : finish ? "ship" : "unset", done,
+      rush: rushAt(p) });
   }
-  hardware.sort((x, y) => y.phaseIdx - x.phaseIdx || x.label.localeCompare(y.label));
+  hardware.sort((x, y) => (x.rush ? 0 : 1) - (y.rush ? 0 : 1) || String(x.rush || "").localeCompare(String(y.rush || ""))
+    || y.phaseIdx - x.phaseIdx || x.label.localeCompare(y.label));
 
   // ---- hand-pinned visible hardware (op 'addhw', Mark 12/3) — always first ----
   const pins: Record<string, HwPin> = pinMem ? { ...pinMem } : {};

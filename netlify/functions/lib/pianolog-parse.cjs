@@ -92,6 +92,7 @@ const SM_HEADERS = {
   pedalTrimIdx: 'PEDAL TRIM', lockIdx: 'LOCK', strikeIdx: 'STRIKE PLATE', escIdx: 'ESCUTCHEON',
   decorIdx: 'DECOR.', hingeIdx: 'REG SMALL HINGE', screwsIdx: 'CORRESPONDING SCREWS', otherHwIdx: 'OTHER',
   replateIdx: 'REPLATING ORDERED? Y/N', keyworkIdx: 'KEYWORK', mainFolderIdx: 'MAIN FOLDER',
+  rushIdx: 'RUSH FEE',
 };
 
 /** Header-name → 0-based column index map for the Store Map fields. */
@@ -118,7 +119,7 @@ function parseStoreMap(rows, today) {
     plateHwIdx, plateTempIdx, plateHwStatusIdx, visHwStatusIdx, plateFinishIdx, keytopMatIdx, crmIdIdx, scopeNotesIdx,
     keytopIdx, impNoteIdx, pianoNotesIdx, benchNoteIdx, tempEntryIdx, tagSnapIdx, pvideoIdx, paperworkIdx,
     bassIdx, decalsIdx, partsIdx, pedalsIdx, pedalTrimIdx, lockIdx, strikeIdx, escIdx, decorIdx, hingeIdx,
-    screwsIdx, otherHwIdx, replateIdx, keyworkIdx, mainFolderIdx } = I;
+    screwsIdx, otherHwIdx, replateIdx, keyworkIdx, mainFolderIdx, rushIdx } = I;
   // CUSTOM SHOPWORK queue bounds (1-based rows)
   let qHdr = 0, qEnd = 0;
   for (let k = 0; k < rows.length; k++) {
@@ -190,6 +191,7 @@ function parseStoreMap(rows, today) {
       crmClientId: crmIdIdx >= 0 ? col(crmIdIdx).trim() : '',
       keytopStatus: keytopIdx >= 0 ? col(keytopIdx).slice(0, 40) : '',
       importantNote: impNoteIdx >= 0 ? col(impNoteIdx).slice(0, 200) : '',
+      rush: rushIdx >= 0 ? col(rushIdx).slice(0, 80) : '',
       pianoNotes: pianoNotesIdx >= 0 ? col(pianoNotesIdx).slice(0, 2000) : '',
       benchNote: benchNoteIdx >= 0 ? col(benchNoteIdx).slice(0, 160) : '',
       tempEntry: tempEntryIdx >= 0 ? col(tempEntryIdx).slice(0, 80) : '',
@@ -211,7 +213,7 @@ function parseStoreMap(rows, today) {
       logExtras: (() => {
         const used = new Set([0, 1, 2, 3, 4, 5, 6, 7, 9, 14, 15, 16, 17, 18, 19, 20, 21, 23, 26, replateIdx, keyworkIdx, mainFolderIdx,
           phaseIdx, priceIdx, trackIdx, doneIdx, waitIdx, crIdx, cbIdx, cabIdx, typeOvIdx,
-          payPlanIdx, payMsIdx, payTrackIdx, adminStIdx, keySvcIdx, tagSnapIdx, paperworkIdx]);
+          payPlanIdx, payMsIdx, payTrackIdx, adminStIdx, keySvcIdx, tagSnapIdx, paperworkIdx, rushIdx]);
         const out = {};
         for (let c = 0; c < hdr.length; c++) {
           const h = String(hdr[c] || '').trim();
@@ -245,6 +247,9 @@ function parseStoreMap(rows, today) {
     });
   }
   const q = pianos.filter(p => qHdr && qEnd && p.row > qHdr && p.row < qEnd);
+  /* rush fee (Mark 12/15): rush pianos lead the Shop Queue, oldest rush first; the rest keep sheet order */
+  const rushAt = p => String(p.rush || '').trim().slice(0, 10);
+  q.sort((a, b) => (rushAt(a) ? 0 : 1) - (rushAt(b) ? 0 : 1) || rushAt(a).localeCompare(rushAt(b)) || a.row - b.row);
   q.forEach((p, k) => { p.queuePos = k + 1; p.queueTotal = q.length; });
   return { pianos, queue: { hdr: qHdr, end: qEnd }, columns: I };
 }

@@ -18,7 +18,7 @@
 import * as crypto from "node:crypto";
 import { getStore } from "@netlify/blobs";
 import { logAdjustment, denverStamp } from "./lib/adjust-log";
-import { normalizeBottlenecks, plateHoldText, plateReadyText, tuningQueueText, deliveryContextText, fieldCalendarText, allowedTechs, doubleStaffed } from "./_blp-sched-lib.mts";
+import { normalizeBottlenecks, plateHoldText, plateReadyText, tuningQueueText, rushText, deliveryContextText, fieldCalendarText, allowedTechs, doubleStaffed } from "./_blp-sched-lib.mts";
 import { installSheetsMeter } from "./lib/sheets-meter";
 installSheetsMeter("schedule-adjust-background");
 
@@ -162,6 +162,7 @@ export default async (req: Request) => {
   const plateHolds = await plateHoldText();
   const plateReady = await plateReadyText();
   const tuneQueue = await tuningQueueText();
+  const rushList = await rushText();
   const deliveryCtx = await deliveryContextText(String(plan.weekStart || ""), BRIDGE);
   const fieldCtx = await fieldCalendarText(plan, BRIDGE);
   // approved time off for the plan week (Mark 10/23) — from the Time Off requests
@@ -379,6 +380,7 @@ export default async (req: Request) => {
   // Same text, same order as before; it is just sent as two blocks.
   const ctxMsg = `STANDING RULES:\n${rules.map(r => "- " + r).join("\n") || "(none yet)"}\n\n`
     + reportsTxt
+    + (rushList ? `🚀 RUSH FEE PIANOS (Mark 12/15 — standing rule): the client paid a rush fee. Each one's next phase goes FIRST for the technician who does that phase — right after any piano a manager's note names as top priority, ahead of every other queue piano — and Korban tunes it in his next open slot (either slot, held Thursday/Friday slots too). Oldest rush first. Never move a customer or field appointment for it:\n${rushList}\n\n` : "")
     + (tuneQueue ? `TUNING QUEUE (marked Needs tuning on the Showroom Tuning Check, not booked yet, in order):\n${tuneQueue}\n\n` : "")
     + deliveryCtx
     + fieldCtx

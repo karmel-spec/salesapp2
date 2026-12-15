@@ -268,6 +268,21 @@ export async function fieldCalendarText(plan: any, bridgeUrl: string): Promise<s
   } catch { return ""; }
 }
 
+/** 🚀 RUSH FEE pianos (Mark 12/15, Steinway 37055): the client paid a rush fee,
+ * so the piano goes right after any ⭐ top-priority pin in every queue until it
+ * is delivered. The card's RUSH FEE cell holds "yyyy-MM-dd by <name>"; oldest
+ * rush first. One line per piano with its phase. "" if unreadable or none. */
+export async function rushText(): Promise<string> {
+  try {
+    const r = await fetch("https://blpstoremap.netlify.app/api/data?scope=active", { signal: AbortSignal.timeout(20000) });
+    const d = await r.json() as { pianos?: { make?: string; serial?: string; phase?: string; rush?: string; active?: boolean }[] };
+    const at = (p: { rush?: string }) => String(p.rush || "").trim().slice(0, 10);
+    const list = (d.pianos || []).filter(p => p.active !== false && p.serial && at(p) && !/^delivered$/i.test(String(p.phase || "").trim()))
+      .sort((a, b) => at(a).localeCompare(at(b)));
+    return list.map(p => `${String(p.make || "").trim()} ${p.serial} (${p.phase || "no phase"}, rush since ${at(p)})`).join("\n");
+  } catch { return ""; }
+}
+
 export async function tuningQueueText(): Promise<string> {
   try {
     type TQ = { tuningQueue?: { rank: number; serial: string; piano: string; spot: string; asap: boolean; note: string }[]; tuningQueuePending?: string };
