@@ -325,7 +325,18 @@ export async function buildLists() {
       if (!stampedToday(own!.step2At)) { delete pins[pk]; pinsChanged = true; continue; }   // marked before today
       done = own!.step2 || "Done";
     }
+    // a pinned PLATING job (Mark 12/15: Steinway 37055, rush fee, after the Conover)
+    // keeps its own row — finish and "Prepped for Shipping" — and only moves up;
+    // the pin ends once it is prepped for shipping (on a day before today)
+    const plat = task(p.serial, PLATING_TASK);
+    const platDay = plat && plat.step1At ? stampDay(plat.step1At) : null;
+    if (platDay && platDay >= pin.addedAt && !stampedToday(plat!.step1At)) { delete pins[pk]; pinsChanged = true; continue; }
+    const regular = hardware.find(h => norm(h.serial) === norm(p.serial) && h.kind === "ship");
     for (let i = hardware.length - 1; i >= 0; i--) if (norm(hardware[i].serial) === norm(p.serial)) hardware.splice(i, 1);
+    if (regular) {
+      pinned.push({ ...regular, pinned: true, top: pin.top, note: pin.note || regular.finish, addedBy: pin.addedBy || "" });
+      continue;
+    }
     const ph = RETIRED[p.phase] || p.phase || "";
     pinned.push({ serial: p.serial, mapRow: p.row, phase: ph, phaseIdx: PHASES.indexOf(ph), refurb: false,
       label: [String(p.make || "").trim() || String(p.summary || "").split("/")[0].trim(), "#" + p.serial].filter(Boolean).join(" "),
