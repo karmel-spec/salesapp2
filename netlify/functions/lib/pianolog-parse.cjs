@@ -110,6 +110,26 @@ function smColumns(hdrRow) {
  * Store Map records from the values matrix. Same rules, same output as the
  * data.mjs parsePianos it replaces — only the input changed from CSV text.
  */
+/*
+ * Rush fee (Mark 12/15). The RUSH FEE cell wins: "yyyy-MM-dd by <name>" = Yes,
+ * "No by <name>" = a manager said No. When it is blank, the office's own
+ * Piano Log wording counts: OWNER or IMPORTANT NOTES saying RUSH (RUSH FEE
+ * APPLIED, RUSH - PRIORITY, RUSH), never "no rush" or a name like Rushton.
+ * Returns "" (no rush), the cell, or "Piano Log: <the words>".
+ */
+function rushValue(cell, owner, imp) {
+  const c = String(cell || '').trim();
+  if (/^no\b/i.test(c)) return '';
+  if (c) return c;
+  for (const t of [String(owner || ''), String(imp || '')]) {
+    if (!/\brush\b/i.test(t) || /\bno\s+rush\b|\bnot\s+(a\s+)?rush\b/i.test(t)) continue;
+    const m = /(?:[A-Z0-9][A-Z0-9 \/&✓-]*)?\bRUSH\b[A-Z0-9 \/&✓-]*/.exec(t);
+    const words = (m ? m[0] : 'rush').replace(/\s+[A-Z]$/, '').replace(/\s+/g, ' ').trim();
+    return 'Piano Log: ' + words.slice(0, 50);
+  }
+  return '';
+}
+
 function parseStoreMap(rows, today) {
   const pianos = [];
   const hdr = rows[1] || [];
@@ -191,7 +211,7 @@ function parseStoreMap(rows, today) {
       crmClientId: crmIdIdx >= 0 ? col(crmIdIdx).trim() : '',
       keytopStatus: keytopIdx >= 0 ? col(keytopIdx).slice(0, 40) : '',
       importantNote: impNoteIdx >= 0 ? col(impNoteIdx).slice(0, 200) : '',
-      rush: rushIdx >= 0 ? col(rushIdx).slice(0, 80) : '',
+      rush: rushValue(colAt(rushIdx), col(1), colAt(impNoteIdx)).slice(0, 80),
       pianoNotes: pianoNotesIdx >= 0 ? col(pianoNotesIdx).slice(0, 2000) : '',
       benchNote: benchNoteIdx >= 0 ? col(benchNoteIdx).slice(0, 160) : '',
       tempEntry: tempEntryIdx >= 0 ? col(tempEntryIdx).slice(0, 80) : '',
@@ -488,4 +508,5 @@ function parseAll(values, opts = {}) {
 module.exports = {
   parseAll, parseStoreMap, parsePianoLogApp, parseCSV, rawKeys, colLetter,
   plGeneratedAt, pianoType, SLOT_RE, PL_COLS, SM_HEADERS, smColumns, normSerial, TZ,
+  rushValue,
 };

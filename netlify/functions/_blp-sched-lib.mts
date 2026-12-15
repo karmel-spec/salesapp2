@@ -279,7 +279,7 @@ export async function rushText(): Promise<string> {
     const at = (p: { rush?: string }) => String(p.rush || "").trim().slice(0, 10);
     const list = (d.pianos || []).filter(p => p.active !== false && p.serial && at(p) && !/^delivered$/i.test(String(p.phase || "").trim()))
       .sort((a, b) => at(a).localeCompare(at(b)));
-    return list.map(p => `${String(p.make || "").trim()} ${p.serial} (${p.phase || "no phase"}, rush since ${at(p)})`).join("\n");
+    return list.map(p => `${String(p.make || "").trim()} ${p.serial} (${p.phase || "no phase"}, ${/^\d{4}-\d{2}-\d{2}$/.test(at(p)) ? "rush since " + at(p) : "rush fee noted in the Piano Log"})`).join("\n");
   } catch { return ""; }
 }
 
