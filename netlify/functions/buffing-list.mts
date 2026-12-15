@@ -350,7 +350,7 @@ export async function buildLists() {
     pinned.push({ serial: p.serial, mapRow: p.row, phase: ph, phaseIdx: PHASES.indexOf(ph), refurb: false,
       label: [String(p.make || "").trim() || String(p.summary || "").split("/")[0].trim(), "#" + p.serial].filter(Boolean).join(" "),
       summary: String(p.summary || "").slice(0, 80), finish: pin.note || "buff only", kind: "buff", done,
-      pinned: true, top: pin.top, note: pin.note || "", addedBy: pin.addedBy || "" });
+      pinned: true, top: pin.top, note: pin.note || "", addedBy: pin.addedBy || "", rush: rushAt(p) });
   }
   pinned.sort((x, y) => x.top - y.top);
   if (pinsChanged && pinMem) {
