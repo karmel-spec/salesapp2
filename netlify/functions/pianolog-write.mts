@@ -163,7 +163,35 @@ export async function deliveredLanded(serial: string): Promise<boolean | null> {
   } catch { return null; }
 }
 
-export default async (req: Request) => {
+/* 🎹 2nd Tuning books itself (Mark 12/16, Steinway B 189150): a piano moved into
+ * 2nd Tuning — QC & Assembly marked done on the card — gets Korban's next open
+ * shop-work (9:30 / Fri 10:15) slot, like a 1st Tuning after a DHRT pass. The
+ * bridge's 'tune' hands back an existing upcoming tuning for the serial instead
+ * of booking a second one, and sends no texts or emails, so a repeat is harmless.
+ * The held Thu/Fri slot is moved up to by the bridge's 6 PM rule once released. */
+function autoBook2nd(payload: Record<string, unknown>, result: Record<string, unknown> | null,
+                     context?: { waitUntil?: (p: Promise<unknown>) => void }) {
+  if (String(payload.action || "") !== "setphase") return;
+  if (!/^2nd tuning$/i.test(String(payload.phase || "").trim())) return;
+  if (result && result.error) return;
+  const prev = String((result && result.previous) || "").trim();
+  if (/^2nd tuning$/i.test(prev)) return;
+  const user = (payload.user || {}) as { name?: string };
+  const by = String(user.name || "").replace(/\s*<.*$/, "").trim();
+  const job = fetch(BRIDGE_URL, {
+    method: "POST", redirect: "follow", headers: { "content-type": "text/plain;charset=utf-8" },
+    body: JSON.stringify({ pin: "pianoman", action: "tune", serial: payload.serial, row: payload.row,
+      phase: "2nd Tuning", shopwork: true,
+      notes: "Booked automatically when " + (by || "the shop") + " moved it to 2nd Tuning" + (prev ? " from " + prev : "") + "." }),
+    signal: AbortSignal.timeout(25000),
+  }).then(r => r.text()).then(t => console.log("[pianolog-write] 2nd Tuning auto-book", String(payload.serial || ""), t.slice(0, 200)))
+    .catch(e => console.warn("[pianolog-write] 2nd Tuning auto-book failed", String(payload.serial || ""), String((e as Error).message || e).slice(0, 120)));
+  // with waitUntil the save answers at once; without it the caller waits for the booking
+  if (context?.waitUntil) { context.waitUntil(job); return; }
+  return job;
+}
+
+export default async (req: Request, context?: { waitUntil?: (p: Promise<unknown>) => void }) => {
   const headers = cors(req.headers.get("origin"));
   if (req.method === "OPTIONS") return new Response("", { headers });
   // GET ?qid=&key= — where a queued write stands, so the app can follow up a
@@ -231,6 +259,7 @@ export default async (req: Request) => {
       catch (e) { console.warn("queue down + pianolog-direct failed, client will use the bridge:", action, String((e as Error).message || e).slice(0, 160)); }
       if (d0) {
         if (!d0.error) await triggerSync("write").catch(() => {});
+        await autoBook2nd(payload, d0, context);
         return new Response(JSON.stringify({ ...d0, queueDown: true }), { headers });
       }
     }
@@ -262,6 +291,7 @@ export default async (req: Request) => {
         await patchMirror(action, payload, d);
         await triggerSync("write");
       }
+      await autoBook2nd(payload, d, context);
       return new Response(JSON.stringify(d), { headers });
     }
   }
@@ -283,6 +313,7 @@ export default async (req: Request) => {
       await patchMirror(action, payload, body);
       await triggerSync("write");
     }
+    await autoBook2nd(payload, body, context);
     return new Response(JSON.stringify(fw.body), { headers });
   }
   if (humanOnly) {
@@ -315,5 +346,6 @@ export default async (req: Request) => {
   //    write is done. The drain starts NOW, not at the next cron (10/14).
   await patchMirror(action, payload);
   await kickDrain("write");
+  await autoBook2nd(payload, null, context);   // the phase lands shortly; the booking needs only the serial
   return new Response(JSON.stringify({ ok: true, queued: true, qid }), { headers });
 };
