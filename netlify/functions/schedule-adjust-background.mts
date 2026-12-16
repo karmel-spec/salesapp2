@@ -97,6 +97,22 @@ async function appendRules(rules: string[], by: string) {
     { values: rules.map(r => [denverStamp(), r, by]) });
 }
 
+/* 🏬 Shop-closed days in the plan week (Mark 12/16): Thanksgiving (4th Thursday
+ * of November), Christmas Day, New Year's Day — weekday indexes (Mon=0) + a line
+ * for the prompt. Christmas Eve / New Year's Eve stay open. */
+function shopClosedDays(ws: string): { idx: Set<number>; text: string } {
+  const idx = new Set<number>(); const lines: string[] = [];
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(ws)) return { idx, text: "" };
+  for (let i = 0; i < 5; i++) {
+    const d = new Date(ws + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + i);
+    const mo = d.getUTCMonth() + 1, da = d.getUTCDate();
+    const label = mo === 12 && da === 25 ? "Christmas Day" : mo === 1 && da === 1 ? "New Year's Day"
+      : mo === 11 && da >= 22 && da <= 28 && d.getUTCDay() === 4 ? "Thanksgiving" : "";
+    if (label) { idx.add(i); lines.push(`${["Mon", "Tue", "Wed", "Thu", "Fri"][i]} ${mo}/${da} — ${label}`); }
+  }
+  return { idx, text: lines.join("\n") };
+}
+
 /* Approved time off for the plan week (Mark 10/23): the bridge's fn=timeoffrows
  * (status approved), keyed by first name. A whole day → that day index (Mon=0)
  * is cleared after the merge; a partial day (a Times value) is listed only. */
@@ -167,6 +183,14 @@ export default async (req: Request) => {
   const fieldCtx = await fieldCalendarText(plan, BRIDGE);
   // approved time off for the plan week (Mark 10/23) — from the Time Off requests
   const timeOff = await approvedTimeOff(plan).catch(() => ({ text: "", days: {} as Record<string, Set<number>> }));
+  // 🏬 shop closed (Mark 12/16): Thanksgiving, Christmas Day, New Year's Day — every
+  // tech is off, cleared like approved time off (same rule as the bridge's shopClosed_)
+  const closed = shopClosedDays(String(plan?.weekStart || ""));
+  const offIdx = (name: unknown): Set<number> | undefined => {
+    const own = timeOff.days[String(name || "").trim().toLowerCase().split(/\s+/)[0]];
+    if (!closed.idx.size) return own;
+    return new Set([...(own || []), ...closed.idx]);
+  };
   const notesTxt = Object.entries(body.notes || {})
     .filter(([, v]) => String(v || "").trim())
     .map(([k, v]) => `${k}: ${String(v).trim()}`).join("\n");
@@ -389,6 +413,7 @@ export default async (req: Request) => {
       ? `PLATES BACK FROM CURTIS HARPER (Plate storage — AFTER) — each restring is LUPITA's next assignment, in this order, as soon as her current restring wraps — SCHEDULE IT, no note needed, and another tech on a different phase of that piano (keytops, DHRT, refinishing) is not a conflict; another restringer only if a note says so; phase already past Restringing → flag the stale plate status, don't schedule (Mark 10/30):\n${plateReady}\n\n`
       : `PLATES BACK FROM CURTIS HARPER (Plate storage — AFTER) — each piano is ready for RESTRINGING. There is no dedicated restringer (Mark 11/19, from the week of 11/30): schedule restringing like any other phase, with a technician who is free, in this order — SCHEDULE IT, no note needed, and another tech on a different phase of that piano (keytops, DHRT, refinishing) is not a conflict; phase already past Restringing → flag the stale plate status, don't schedule:\n${plateReady}\n\n`) : "")
     + (plateHolds ? `PLATES NOT READY (plate out, not yet refinished — do not schedule stringing):\n${plateHolds}\n\n` : "")
+    + (closed.text ? `🏬 SHOP CLOSED (Mark 12/16 — standing rule): schedule NOTHING for ANY technician on these days:\n${closed.text}\n\n` : "")
     + (timeOff.text ? `APPROVED TIME OFF (from the Time Off requests — schedule NOTHING for that technician on a whole day off; on a partial day leave the stated hours empty):\n${timeOff.text}\n\n` : "");
   const userMsg = `MANAGER NOTES THIS WEEK — written by ${String(body.by || "Brigham").replace(/\s*\(.*$/, "")} (credit them to that person in changes, not to anyone else):\n${globalTxt ? "GLOBAL: " + globalTxt + "\n" : ""}${notesTxt}\n\n`
     + `CURRENT PLAN JSON:\n${JSON.stringify(plan)}`;
@@ -484,7 +509,7 @@ export default async (req: Request) => {
     }
     // approved whole days off are binding (Mark 10/23): empty them whatever the model did
     for (const t of merged.techs) {
-      const offDays = timeOff.days[first(t.name)];
+      const offDays = offIdx(t.name);
       if (!offDays || !Array.isArray(t.days)) continue;
       let cleared = 0;
       for (const di of offDays) { if (Array.isArray(t.days[di]) && t.days[di].length) { cleared += t.days[di].length; t.days[di] = []; } }
@@ -560,7 +585,7 @@ export default async (req: Request) => {
       const oldT = (Array.isArray(plan.techs) ? plan.techs : []).find((x: any) => key(x.name) === key(t.name));
       if (!oldT || !Array.isArray(oldT.days)) continue;
       const cal = fieldDays[first(t.name)];
-      const offDays = timeOff.days[first(t.name)];
+      const offDays = offIdx(t.name);
       oldT.days.forEach((d: any[], di: number) => {
         if (!Array.isArray(d) || di >= t.days.length) return;
         if (offDays && [...offDays].includes(di)) return;
@@ -606,7 +631,7 @@ export default async (req: Request) => {
         const di = DOW[m[1]];
         if (di >= t.days.length || (di === 5 && t.days.length < 6)) continue;
         if (di === 2 && /^alex\b/i.test(String(t.name || ""))) continue;
-        const offDays = timeOff.days[first(t.name)];
+        const offDays = offIdx(t.name);
         if (offDays && [...offDays].includes(di)) continue;
         const start = to24(m[2], m[3], m[4]), end = to24(m[5], m[6], m[7]);
         const startH = +start.split(":")[0];   // 24-hour already ("mins" below reads 1:00-6:00 as afternoon)
