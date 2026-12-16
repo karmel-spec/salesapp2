@@ -381,6 +381,7 @@ export default async (req: Request) => {
   const ctxMsg = `STANDING RULES:\n${rules.map(r => "- " + r).join("\n") || "(none yet)"}\n\n`
     + reportsTxt
     + (rushList ? `🚀 RUSH FEE PIANOS (Mark 12/15 — standing rule): the client paid a rush fee. Each one's next phase goes FIRST for the technician who does that phase — right after any piano a manager's note names as top priority, ahead of every other queue piano — and Korban tunes it in his next open slot (either slot, held Thursday/Friday slots too). Oldest rush first. Never move a customer or field appointment for it:\n${rushList}\n\n` : "")
+    + `🎄 NO IN-STORE TUNINGS on Christmas Eve (Dec 24) or Christmas Day (Dec 25), every year (Mark 12/16 — standing rule): never plan or move any of Korban's tunings, showroom or shop work, onto those days.\n\n`
     + (tuneQueue ? `TUNING QUEUE (marked Needs tuning on the Showroom Tuning Check, not booked yet, in order):\n${tuneQueue}\n\n` : "")
     + deliveryCtx
     + fieldCtx
