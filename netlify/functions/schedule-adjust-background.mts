@@ -494,7 +494,9 @@ export default async (req: Request) => {
       if (!/^\s*out\b/i.test(String(t.who || ""))) t.who = "OUT this week — " + why;
       return had;
     };
-    const OUT_RE = /\b(out all week|out this week|on vacation|cleared (?:his|her|their) week|clear(?:ed)? (?:the )?week|removed (?:him|her|them )?(?:entirely|from (?:his|her|their) schedule|from the schedule)|no work (?:is )?scheduled|not scheduled this week|do not schedule)\b/i;
+    // 'removed' needs him/her/them (Mark 12/18): "Hailun 87179 … is complete and removed from the schedule"
+    // on Jacob's line read as Jacob being out and emptied his whole week
+    const OUT_RE = /\b(out all week|out this week|on vacation|cleared (?:his|her|their) week|clear(?:ed)? (?:the )?week|removed (?:him|her|them) (?:entirely|from (?:his|her|their) schedule|from the schedule)|no work (?:is )?scheduled|not scheduled this week|do not schedule)\b/i;
     const changes: string[] = Array.isArray(out.changes) ? out.changes.map((c: any) => String(c)) : [];
     const named = new Set((Array.isArray(out.cleared_techs) ? out.cleared_techs : []).map(key));
     for (const t of merged.techs) {
