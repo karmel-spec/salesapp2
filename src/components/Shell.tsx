@@ -9,6 +9,8 @@ import { StreakWidget } from "@/components/StreakWidget";
 import { HandoffStrip } from "@/components/HandoffStrip";
 
 const NAV: { href: string; label: string; sub?: boolean; boardKey?: string; group?: string; in?: string }[] = [
+  // Arnold's Top Ten, one click from any page — same screen as the ⭐ button on BL Leads (Brigham 12/5).
+  { href: "/leads/top-ten", label: "Top Ten" },
   { href: "/bl-inbox", label: "BL Client Responses" },
   { href: "/bl-leads", label: "BL Leads" },
   { href: "/leads", label: "Leads" },
@@ -370,8 +372,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <HandoffStrip />
           {NAV.map((item) => {
             if (item.in && collapsed[item.in]) return null;
-            const active =
-              item.href === "/" ? pathname === "/" : pathname === item.href || pathname.startsWith(item.href + "/");
+            // Only the most specific match lights up: on /leads/top-ten that's Top Ten, not Leads.
+            const matches = (href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(href + "/"));
+            const active = matches(item.href) && !NAV.some((o) => o.href.length > item.href.length && matches(o.href));
             const chevron = item.group ? (
               <button
                 type="button"
