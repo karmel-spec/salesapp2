@@ -30,7 +30,7 @@ export async function GET(req: NextRequest) {
     const mine = leads.filter((l) => l.effectiveRep === "Brigham");
     const newUncontacted = mine.filter((l) => l.statusBucket === "new" && !l.timeline.some((e) => OUT.has(e.kind))).length;
     const saved = await getTopTen("brigham").catch(() => null);
-    const fresh = saved && Date.now() - Date.parse(saved.savedAt) < 36 * 3600_000;
+    const fresh = saved && saved.savedBy !== "next-ten" && Date.now() - Date.parse(saved.savedAt) < 36 * 3600_000;
     const boosts = new Map(fresh ? saved!.items.map((x) => [x.leadId, x.reason] as [string, string]) : []);
     const startOfToday = new Date(`${dayKey(new Date())}T06:00:00.000Z`).toISOString(); // ~midnight Denver
     const ten = rankLeads(leads, "Brigham", new Set(), boosts);
