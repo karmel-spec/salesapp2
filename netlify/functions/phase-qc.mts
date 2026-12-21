@@ -249,7 +249,7 @@ export default async (req: Request) => {
     const what = `${p.phase} on ${label(p.piano, p.serial)}`;
     const noteTxt = techNote ? ` ${who}'s note: "${techNote.length > 200 ? techNote.slice(0, 200).trimEnd() + "…" : techNote}"` : "";
     await textByName(inspector,
-      `🔍 Mini-QC requested — ${what} by ${who}.${noteTxt} Inspect: ${APP_URL}/#qc=${id} (escalates after ${escMin} min)`);
+      `🔍 Mini-QC requested — ${what} by ${who}.${noteTxt} Inspect: ${APP_URL}/#qc=${id} (escalates after ${escMin} min of shop hours)`);
     if (videoCopy) await textByName(videoCopy,
       `🎥 Mini-QC to video for manager training — ${inspector} was just asked to inspect ${what} (requested by ${who}). ${APP_URL}/#qc=${id}`);
     return json({ ok: true, id }, headers);
