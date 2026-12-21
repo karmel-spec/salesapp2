@@ -51,9 +51,14 @@ export function Thread({ lead, maxHeight }: { lead: Lead; maxHeight?: number }) 
         if (e.kind === "call" || e.kind === "call_attempt" || e.kind === "meeting" || e.kind === "visit") {
           const audio = e.text.match(/🎧 Audio: (https?:\/\/\S+)/)?.[1];
           const sysText = e.text.replace(/\n?🎧 Audio: https?:\/\/\S+/g, "");
+          const failed = e.text.startsWith("⚠️ Recording processing failed");
+          const missing = e.kind === "call_attempt" && recordingMissing(e, thread.slice(i + 1));
           return (
-            <div key={i} className="thread-sys">
+            <div key={i} className={`thread-sys${failed || missing ? " thread-sys-failed" : ""}`}>
               📞 {stamp} · {e.who} — {sysText.slice(0, 200)}
+              {missing && (
+                <div>⚠️ No recording was filed for this call — it went unanswered, or recording processing failed.</div>
+              )}
               {audio && (
                 <audio controls preload="none" src={audio} className="thread-audio">
                   <a href={audio}>🎧 Listen</a>
@@ -103,5 +108,25 @@ export function Thread({ lead, maxHeight }: { lead: Lead; maxHeight?: number }) 
         );
       })}
     </div>
+  );
+}
+
+/**
+ * A Sales App dial ("Recording + transcript file here when the call ends")
+ * with no filed recording 30+ minutes later. Filed entries name the call's
+ * Twilio CallSid (older ones only the RecordingSid, so any recorded-call
+ * entry within 3 hours also counts).
+ */
+function recordingMissing(attempt: TimelineEvent, later: TimelineEvent[]): boolean {
+  if (!/Recording \+ transcript file here/.test(attempt.text)) return false;
+  const sid = attempt.text.match(/Twilio (CA[0-9a-f]{32})/)?.[1];
+  const t = new Date(attempt.at).getTime();
+  if (!sid || isNaN(t) || Date.now() - t < 30 * 60_000) return false;
+  return !later.some(
+    (e) =>
+      e.kind === "call" &&
+      !e.text.startsWith("⚠️ Recording processing failed") &&
+      (e.text.includes(sid) ||
+        (/Twilio recording RE/.test(e.text) && new Date(e.at).getTime() - t < 3 * 3600_000))
   );
 }
