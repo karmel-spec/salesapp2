@@ -352,7 +352,7 @@ export default async (req: Request) => {
     + "manager's priority list, a delivery tuning or the Wednesday 6 PM fill. "
     + "DELIVERY BLOCKS — TITLE, NO DATE NOTE (Mark 12/26 — standing rule, replaces the 11/13 'Delivery <weekday> <M/D>' "
     + "calendar note): a pre-delivery tuning or QC block is titled '<piano> - <M/D> Pre-Delivery Tuning' or '<piano> - <M/D> "
-    + "Pre-Delivery QC', where <M/D> is the DELIVERY date (e.g. 'Yamaha 3949471 - 12/29 Pre-Delivery QC' on Monday for a "
+    + "Post Sale QC', where <M/D> is the DELIVERY date (e.g. 'Yamaha 3949471 - 12/29 Post Sale QC' on Monday for a "
     + "Tuesday 12/29 delivery); a piano going out on rental uses 'Rental' instead ('Baldwin 343593 - 12/29 Rental QC'). Keep the "
     + "make and serial — booked QCs and tunings are matched by the serial in the title. The block carries NO delivery-date "
     + "[CAL: …] note; only a check-up QC's prior QC date ([CAL: Final check-up QC only - fully QC'd 10/26]) or words a manager "
