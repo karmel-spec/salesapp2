@@ -67,9 +67,20 @@ async function readRules(): Promise<string[]> {
 // got a shrug — the reports are read by the Saturday draft alone. Now the
 // latest filed column of the year tab (header ≤ tomorrow, so a Friday-dated
 // column counts this week) rides along, one entry per tech.
-const REPORT_TAB = String(new Date().getFullYear());
+// Year change (Mark 12/26): this year's tab first, then last year's when this
+// year's has no filed week yet — a rerun on Fri 1/1/2027 read the empty 2027 tab
+// and saw no reports. The year is worked out per call (a warm function kept the
+// one from its cold start) and from both tabs the latest filed week wins.
 async function readWeekReports(): Promise<{ label: string; byTech: Record<string, string> } | null> {
-  const j = await sheets(`values/${encodeURIComponent(`'${REPORT_TAB}'!A1:CZ60`)}`);
+  const y0 = new Date().getFullYear();
+  for (const yr of [y0, y0 - 1]) {
+    const got = await readWeekReportsTab(String(yr)).catch(() => null);
+    if (got) return got;
+  }
+  return null;
+}
+async function readWeekReportsTab(tab: string): Promise<{ label: string; byTech: Record<string, string> } | null> {
+  const j = await sheets(`values/${encodeURIComponent(`'${tab}'!A1:CZ60`)}`);
   const rows: string[][] = (j.values || []) as string[][];
   if (!rows.length) return null;
   const hdr = rows[0];
