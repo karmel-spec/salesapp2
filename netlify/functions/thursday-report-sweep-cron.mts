@@ -50,7 +50,11 @@ export default async () => {
   required = [...new Set(required)].filter(n => !exempt.includes(n.toLowerCase()));
   const submitted: string[] = [], missing: string[] = [];
   for (const name of required) {
-    const row = rows.find(r => String(r[0] || "").trim().toLowerCase().split(/\s+/)[0] === name.toLowerCase());
+    // the whole row name first (Mark 12/26): "Matt D." never equals its own first
+    // word "matt", so a two-word row always read as missing; first word stays the fallback
+    const lc = name.toLowerCase();
+    const row = rows.find(r => String(r[0] || "").trim().toLowerCase() === lc)
+      || rows.find(r => String(r[0] || "").trim().toLowerCase().split(/\s+/)[0] === lc);
     const has = col >= 0 && row && String(row[col] || "").trim() !== "";
     (has ? submitted : missing).push(name);
   }

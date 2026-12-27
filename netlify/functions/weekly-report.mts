@@ -181,11 +181,16 @@ export default async (req: Request) => {
     const friLabel = `${Number(m[2])}/${Number(m[3])}/${year.slice(2)}`;
     const target = weekKey(friLabel)!;
 
-    // the year's tab: named for the year ("2026")
+    // the year's tab: named for the year ("2026") — the year of the week's
+    // THURSDAY, the report day the columns are labelled with (Mark 12/26). By
+    // the Friday, the week of Thu 12/31/2026 (Friday 1/1/2027) went to the 2027
+    // tab while the Thursday 6 PM sweep checked 2026's 12/31/26 column, found it
+    // empty and would have texted everyone.
+    const thuYear = String(new Date(Date.UTC(Number(year), Number(m[2]) - 1, Number(m[3]) - 1, 12)).getUTCFullYear());
     const meta = await sheets("?fields=sheets.properties.title");
-    const tab = ((meta.sheets || []) as { properties: { title: string } }[])
-      .map(s => s.properties.title).find(t => t.includes(year));
-    if (!tab) return reply({ ok: false, error: "no tab found for year " + year }, 500);
+    const titles = ((meta.sheets || []) as { properties: { title: string } }[]).map(s => s.properties.title);
+    const tab = titles.find(t => t.trim() === thuYear) || titles.find(t => t.includes(thuYear));
+    if (!tab) return reply({ ok: false, error: "no tab found for year " + thuYear }, 500);
     const q = (r: string) => encodeURIComponent(`'${tab}'!${r}`);
 
     // week column

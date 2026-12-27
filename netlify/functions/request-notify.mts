@@ -71,10 +71,19 @@ export default async (req: Request) => {
   const r = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/${encodeURIComponent(`'${PHONES_TAB}'!A2:C60`)}`,
     { headers: { Authorization: `Bearer ${t}` } });
   const rows = ((await r.json()).values as string[][]) || [];
-  // first-name match is enough — the sheet's names and Google names both
-  // start with the person's first name
+  // the sheet's names and Google names both start with the person's first
+  // name, but a first-name PREFIX alone sent "Matt D."'s texts to whichever
+  // "Matt…" row came first — Matthew Wessman (Mark 12/26, six new techs). So:
+  // the whole name (or the start of it: "Matt D." → "Matt Dayley"), then a row
+  // whose first word IS the first name, then the old prefix match.
   const first = name.split(/\s+/)[0].toLowerCase();
-  const hit = rows.find(x => (x[0] || "").trim().toLowerCase().startsWith(first));
+  const nm = (s: string) => String(s || "").toLowerCase().replace(/[^a-z0-9 ]+/g, "").replace(/\s+/g, " ").trim();
+  const whole = nm(name), firstN = nm(first);
+  const cell = (x: string[]) => nm(x[0] || "");
+  const hit = rows.find(x => cell(x) === whole)
+    || (whole.includes(" ") ? rows.find(x => cell(x).startsWith(whole)) : undefined)
+    || rows.find(x => cell(x).split(" ")[0] === firstN)
+    || rows.find(x => (x[0] || "").trim().toLowerCase().startsWith(first));
   const phone = hit && (hit[1] || "").replace(/[^\d+]/g, "");
   if (!phone) return json({ ok: false, sent: false, reason: "no phone on Tech Phones for " + name });
   // ⏸ paused (Mark 11/6, Ricardo): "NO" in the Tech Phones "Reminders on?"
