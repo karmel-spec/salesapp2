@@ -95,6 +95,14 @@ async function textByName(name: string, message: string) {
   } catch { /* best effort */ }
 }
 
+// The rework text is short: rework is needed, and a link that opens the piano's
+// card, where the "Needs rework" box has the full list (Mark 12/30).
+export function reworkText(q: Record<string, any>, manager: string): string {
+  const by = String(manager || "").split(" ")[0];
+  return `🔁 Rework needed: ${label(q.piano, q.serial)} (${q.phase}${by ? `, mini-QC by ${by}` : ""}). `
+    + `See what to fix: ${APP_URL}/#piano=${encodeURIComponent(String(q.serial || ""))}`;
+}
+
 export default async (req: Request) => {
   const headers = cors(req.headers.get("origin"));
   if (req.method === "OPTIONS") return new Response("", { headers });
@@ -364,16 +372,20 @@ export default async (req: Request) => {
       const failed = Object.entries((q.verdicts || {}) as Record<string, any>)
         .filter(([k, v]) => k !== "_note" && v.verdict === "fail")
         .map(([k, v]) => `✗ ${k}${v.note ? " — " + v.note : ""}`);
+      // notes left on items that PASSED reach the tech too (Mark 12/30: "recheck
+      // damper spoons" on Schaeffer 23910 was on neither the card nor the text)
+      const also = Object.entries((q.verdicts || {}) as Record<string, any>)
+        .filter(([k, v]) => k[0] !== "_" && v && v.verdict === "pass" && String(v.note || "").trim());
       await fetch("https://blpsalesapp.netlify.app/.netlify/functions/taskboard-write", {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ key: APP_KEY, op: "add", owner: q.requested_by,
           text: `🔁 REWORK — ${q.phase} on ${label(q.piano, q.serial)} (mini-QC by ${String(p.manager || "").split(" ")[0]}):\n` +
-            (failed.join("\n") || "see manager") + (genNote ? "\n\n📝 " + genNote : ""),
+            (failed.join("\n") || "see manager")
+            + (also.length ? "\n\nAlso check:\n" + also.map(([k, v]) => `• ${String(v.note).trim()} (${k})`).join("\n") : "") + (genNote ? "\n\n📝 " + genNote : ""),
           serial: q.serial, from: String(p.manager || "Mini-QC"),
           user: { name: p.manager || "Mini-QC", email: "" } }),
       }).catch(() => {});
-      await textByName(q.requested_by,
-        `🔁 Mini-QC on ${q.phase} — ${label(q.piano, q.serial)}: ${failed.length} item${failed.length === 1 ? "" : "s"} need rework (card on your task board). Clock in under 🔁 Rework, fix, then re-request QC.${smsNote("(full note on the card)")}`);
+      await textByName(q.requested_by, reworkText(q, String(p.manager || "")));
     }
     return json({ ok: true, status: outcome }, headers);
   }
