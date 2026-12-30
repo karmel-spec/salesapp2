@@ -233,7 +233,7 @@ export default async (req: Request) => {
     + "kind must be an existing colors key). Keep every tech's hours realistic. "
     + "Update the 'who' summary line when a tech's pianos change. "
     + "Add/adjust bottlenecks entries when notes reveal blockers — every bottlenecks entry MUST be a two-element array [title, body] (never a plain string); per-piano reconciliation notes belong in reportOverrides, not bottlenecks. "
-    + "Items titled '🏆 Sale notes — …' are added by the bridge when CAP or PRSB is scheduled (Mark 12/1): never write, rewrite or drop one yourself — only a manager's answer in Manager Clarification closes it. Distinguish one-off adjustments (apply them, "
+    + "Items titled '🏆 Sale notes — …' are added by the bridge when CAP or PRSB is scheduled (Mark 12/1): never write, rewrite or drop one yourself — only a manager's answer in Manager Clarification closes it. Items titled '🔧 Showroom service — …' (Mark 12/30) are service notes from the Showroom Tuning Check, added by the bridge the same way: never write, rewrite or drop one. When a note assigns one to a technician, add the block '<make> <serial> - Showroom repair' to that technician, before the piano's tuning, with the problem in its [CAL: …] segment. Distinguish one-off adjustments (apply them, "
     + "list in changes) from standing rules ('always', 'never', 'from now on', 'remember') which also go in "
     + "rules_extracted. Do not invent work that wasn't asked for — except what the standing self-serve rules below require "
     + "(a delivery's tuning and QC, field appointments that follow the tech's calendar, Alex's Saturday). "
@@ -493,7 +493,7 @@ export default async (req: Request) => {
       // 🏆 sale-note items (Mark 12/1) close only when a manager ANSWERS them in
       // 🛎 Manager Clarification — the bridge reads "left the plan" as answered,
       // so a revision that rewrites the list never drops one
-      const sale = (b: any) => Array.isArray(b) && /^🏆 Sale notes \u2014 /.test(String(b[0] || ""));
+      const sale = (b: any) => Array.isArray(b) && /^(🏆 Sale notes|🔧 Showroom service) \u2014 /.test(String(b[0] || ""));
       const outTitles = new Set(out.bottlenecks.map((b: any) => String(Array.isArray(b) ? b[0] : b)));
       const keep = (Array.isArray(plan.bottlenecks) ? plan.bottlenecks : []).filter((b: any) => sale(b) && !outTitles.has(String(b[0])));
       merged.bottlenecks = [...out.bottlenecks, ...keep];
@@ -723,7 +723,7 @@ export default async (req: Request) => {
   {  // 🏆 sale-note items stay until a manager answers them (Mark 12/1) — see the merge above
     const have = new Set((out.plan.bottlenecks || []).map((b: any) => String(b[0])));
     for (const b of (Array.isArray(plan.bottlenecks) ? plan.bottlenecks : []))
-      if (Array.isArray(b) && /^🏆 Sale notes \u2014 /.test(String(b[0] || "")) && !have.has(String(b[0]))) out.plan.bottlenecks.push(b);
+      if (Array.isArray(b) && /^(🏆 Sale notes|🔧 Showroom service) \u2014 /.test(String(b[0] || "")) && !have.has(String(b[0]))) out.plan.bottlenecks.push(b);
   }
   if (!out.plan.weekStart && plan.weekStart) out.plan.weekStart = plan.weekStart;
   if (!out.plan.week && plan.week) out.plan.week = plan.week;

@@ -212,7 +212,9 @@ export default async (req: Request) => {
     + "open (e.g. 'bridges done, still waiting on the client's decal decision'), and then new_body says what is still "
     + "open — never just your restatement of the answer. An item you would only rewrite into the answer itself is resolved. "
     + "A '🏆 Sale notes — <piano> (CAP|PRSB)' item (Mark 12/1) is resolved by ANY manager answer to it — confirmed, handled, assigned, or not applicable; "
-    + "if the answer names work to schedule or a part to order, put that in followups and still mark the item resolved.";
+    + "if the answer names work to schedule or a part to order, put that in followups and still mark the item resolved. "
+    + "A '🔧 Showroom service — <piano>' item (Mark 12/30) works the same way: any answer resolves it. When the answer names a "
+    + "technician, the followup is \"Add a schedule note — <Tech>: <make> <serial> - Showroom repair (<the problem>)\", with the day if one was given.";
   const userMsg = "BOTTLENECKS AND BRIGHAM'S ANSWERS:\n"
     + items.map((i: any) => `• ${i.title}\n  Context: ${i.body}\n  ANSWER: ${i.answer}`).join("\n\n")
     + `\n\nPIANO LIST:\n${roster}`;
