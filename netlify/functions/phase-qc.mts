@@ -96,11 +96,11 @@ async function textByName(name: string, message: string) {
 }
 
 // The rework text is short: rework is needed, and a link that opens the piano's
-// card, where the "Needs rework" box has the full list (Mark 12/30).
+// card with the "Needs rework" list popped up on it (Mark 12/30).
 export function reworkText(q: Record<string, any>, manager: string): string {
   const by = String(manager || "").split(" ")[0];
   return `🔁 Rework needed: ${label(q.piano, q.serial)} (${q.phase}${by ? `, mini-QC by ${by}` : ""}). `
-    + `See what to fix: ${APP_URL}/#piano=${encodeURIComponent(String(q.serial || ""))}`;
+    + `See what to fix: ${APP_URL}/#piano=${encodeURIComponent(String(q.serial || ""))}&rework`;
 }
 
 export default async (req: Request) => {
