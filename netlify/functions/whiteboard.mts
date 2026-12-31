@@ -13,6 +13,10 @@
  *   POST {action:"remove", row, item, on?, by} take a request off the board (Alex 10/13,
  *                                              101326martin02) — a stamp in column J, not a
  *                                              deleted row, so it can be undone with on:false
+ *   POST {action:"edit", row, was, item, column, note, by}
+ *                                              change a request (Mark 12/31). `was` = the item text
+ *                                              the person saw; column M keeps who changed it and
+ *                                              what it said before
  *
  * Arrived also stamps column K with the exact time (cleared when un-marked);
  * whiteboard-arrived-cron texts the person who added the request once it has
@@ -140,7 +144,7 @@ export default async (req: Request) => {
     if (req.method === "POST") {
       const body = (await req.json()) as {
         key?: string; action?: string; column?: string; item?: string;
-        note?: string; row?: number; on?: boolean; by?: string;
+        note?: string; row?: number; on?: boolean; by?: string; was?: string;
       };
       if (!authed(body.key || "")) return fail(401, "shop password required");
       const who = String(body.by || "").trim().slice(0, 40) || googleUser || "Team";
@@ -166,6 +170,27 @@ export default async (req: Request) => {
         if (body.item && now !== String(body.item).trim()) return fail(409, "that row changed — refresh the board");
         await sheets(`/values/${encodeURIComponent(`'${TAB}'!J${row}`)}?valueInputOption=RAW`,
           { method: "PUT", body: JSON.stringify({ values: [[body.on === false ? "" : stamp]] }) });
+        return new Response(JSON.stringify({ ok: true }), { headers });
+      }
+      if (body.action === "edit") {
+        const row = Math.floor(Number(body.row || 0));
+        if (row < 2 || row > 5000) return fail(400, "bad row");
+        const column = COLUMNS.find((c) => c.toLowerCase() === String(body.column || "").trim().toLowerCase());
+        const item = String(body.item || "").trim().slice(0, 200);
+        if (!column || !item) return fail(400, "column and item required");
+        const note = String(body.note || "").trim().slice(0, 200);
+        const cur = await sheets(`/values/${encodeURIComponent(`'${TAB}'!A${row}:J${row}`)}`);
+        const old = (cur.values?.[0] || []).map((x: unknown) => String(x ?? "").trim()) as string[];
+        if (!old[1] || old[1] !== String(body.was || "").trim() || old[9]) return fail(409, "that request changed — refresh the board and try again");
+        const before = [old[0], old[1], old[2]].filter(Boolean).join(" | ");
+        await sheets(`/values:batchUpdate`, {
+          method: "POST",
+          body: JSON.stringify({ valueInputOption: "RAW", data: [
+            { range: `'${TAB}'!A${row}:C${row}`, values: [[column, item, note]] },
+            { range: `'${TAB}'!M1`, values: [["Edited"]] },
+            { range: `'${TAB}'!M${row}`, values: [[`${stamp} · was: ${before}`]] },
+          ] }),
+        });
         return new Response(JSON.stringify({ ok: true }), { headers });
       }
       if (["done", "arrived", "ordered", "note"].includes(body.action || "")) {
