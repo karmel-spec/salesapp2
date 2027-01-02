@@ -758,6 +758,7 @@ tbody tr:hover { background: #faf7f2; }
   color: var(--ink-3);
   padding: 2px 0;
 }
+.thread-sys-failed { color: var(--bad); font-weight: 600; }
 @media (max-width: 760px) {
   .modal-backdrop { padding: 10px; }
   .modal { max-height: 92vh; }
