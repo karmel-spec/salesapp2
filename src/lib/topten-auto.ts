@@ -26,10 +26,17 @@ export function rankLeads(leads: Lead[], rep: "Brigham" | "Arnold", exclude: Set
     const value = money(l.value);
     const tl = [...l.timeline].sort((a, b) => a.at.localeCompare(b.at));
     const inbound = tl.filter((e) => e.kind === "inbound");
-    const awaiting = inbound.some((e) => !e.readAt);
     const lastIn = inbound[inbound.length - 1];
     const inDays = lastIn ? Math.floor((now - Date.parse(lastIn.at)) / 86400_000) : null;
-    const attempts = tl.filter((e) => OUTREACH.has(e.kind)).length;
+    const outreach = tl.filter((e) => OUTREACH.has(e.kind));
+    const attempts = outreach.length;
+    // "Waiting on us" = the customer wrote last and nobody has texted, emailed or
+    // called since. An unread flag alone isn't enough: replies are only marked
+    // read in the Inbox, so a text Brigham answered weeks ago still shows unread.
+    const lastOut = outreach[outreach.length - 1];
+    const lastUnread = [...inbound].reverse().find((e) => !e.readAt);
+    const awaiting = Boolean(lastUnread && (!lastOut || lastOut.at < lastUnread.at));
+    const awaitDays = awaiting ? Math.floor((now - Date.parse(lastUnread!.at)) / 86400_000) : null;
     const everReplied = inbound.length > 0;
     const ghosting = !everReplied && attempts >= 3;
     const drafts = l.drafts.filter((d) => d.status === "pending").length;
@@ -40,7 +47,8 @@ export function rankLeads(leads: Lead[], rep: "Brigham" | "Arnold", exclude: Set
     const ready = READY.test(recentText) || READY.test(l.headline || "");
     const boost = boosts.get(l.id);
     let pts = 0;
-    if (awaiting) pts += 40;
+    // A fresh unanswered reply is the most pressing thing; one left for weeks still counts, less.
+    if (awaitDays !== null) pts += awaitDays <= 7 ? 40 : awaitDays <= 21 ? 28 : 15;
     if (everReplied) pts += 12;
     if (inDays !== null) pts += inDays <= 2 ? 18 : inDays <= 7 ? 12 : inDays <= 21 ? 5 : 0;
     pts += heat * 4;
@@ -54,7 +62,7 @@ export function rankLeads(leads: Lead[], rep: "Brigham" | "Arnold", exclude: Set
     if (inDays !== null && inDays > 21 && !awaiting) pts -= 15; // engagement has gone cold
     if (quiet !== null && quiet > 60) pts -= 10;
     const why: string[] = [];
-    if (awaiting) why.push("customer replied — waiting on us");
+    if (awaitDays !== null) why.push(awaitDays <= 21 ? "customer replied — waiting on us" : `⚠️ reply unanswered ${awaitDays}d`);
     if (ready) why.push("next step in motion");
     if (heat >= 7) why.push(`heat ${heat}/10`); else if (heat) why.push(`heat ${heat}/10`);
     if (value) why.push(`$${value.toLocaleString()}`);
